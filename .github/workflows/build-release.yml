@@ -1,23 +1,52 @@
-name: Publish release artifacts
+name: Build and release
 
 env:
    module_id: scoresaber
    qmodName: ScoreSaber
 
 on:
-   push:
-      tags:
-         - "v*"
+   workflow_dispatch:
+      inputs:
+         version:
+            description: "Release version, without the v prefix"
+            required: true
+            default: "3.4.0"
+         prerelease:
+            description: "Mark the GitHub release as a prerelease"
+            required: true
+            type: boolean
+            default: true
+         make_latest:
+            description: "Mark this as the latest release"
+            required: true
+            type: boolean
+            default: false
+         release_body:
+            description: "Release notes"
+            required: true
+            default: "Official ScoreSaber Quest build."
 
 permissions:
    contents: write
    id-token: write
 
+concurrency:
+   group: quest-release-${{ github.ref }}
+   cancel-in-progress: false
+
 jobs:
-   publish:
+   build-release:
+      name: Build and release
       runs-on: ubuntu-latest
 
       steps:
+         - name: Guard branch
+           if: github.ref != 'refs/heads/scoresaber-2'
+           run: |
+              echo "This workflow is only intended to run from scoresaber-2."
+              echo "Selected ref: $GITHUB_REF"
+              exit 1
+
          - uses: actions/checkout@v4
            name: Checkout
            with:
@@ -28,8 +57,8 @@ jobs:
 
          - name: Create ndkpath.txt
            run: |
-              echo "$ANDROID_NDK_LATEST_HOME" > ${GITHUB_WORKSPACE}/ndkpath.txt
-              cat ${GITHUB_WORKSPACE}/ndkpath.txt
+              echo "$ANDROID_NDK_LATEST_HOME" > "${GITHUB_WORKSPACE}/ndkpath.txt"
+              cat "${GITHUB_WORKSPACE}/ndkpath.txt"
 
          - name: QPM Dependencies Cache
            id: cache-qpm-deps
@@ -47,43 +76,24 @@ jobs:
          - name: QPM Rust Action
            uses: Fernthedev/qpm-action@v1
            with:
-              workflow_token: ${{secrets.GITHUB_TOKEN}}
-   
-              restore: true # will run restore on download
-              cache: true #will cache dependencies
-   
-         - name: List Post Restore
+              workflow_token: ${{ secrets.GITHUB_TOKEN }}
+              restore: true
+              cache: true
+
+         - name: List post-restore deps
            run: |
               echo includes:
-              ls -la ${GITHUB_WORKSPACE}/extern/includes
+              ls -la "${GITHUB_WORKSPACE}/extern/includes"
               echo libs:
-              ls -la ${GITHUB_WORKSPACE}/extern/libs
+              ls -la "${GITHUB_WORKSPACE}/extern/libs"
               echo cache:
-              ls -la $HOME/.local/share/QPM-RS/cache
+              ls -la "$HOME/.local/share/QPM-RS/cache"
               echo qpm-cache:
               qpm cache list
-               
-         - name: Get Tag Version
-           id: get_tag_version
-           run: |
-              tag="${GITHUB_REF#refs/tags/}"
-              version="${tag#v}"
-              prerelease=false
-              make_latest=true
-              if [[ "$version" == *-* ]]; then
-                 prerelease=true
-                 make_latest=false
-              fi
 
-              echo "$tag"
-              echo "TAG=$tag" >> "$GITHUB_OUTPUT"
-              echo "VERSION=$version" >> "$GITHUB_OUTPUT"
-              echo "PRERELEASE=$prerelease" >> "$GITHUB_OUTPUT"
-              echo "MAKE_LATEST=$make_latest" >> "$GITHUB_OUTPUT"
-
-         - name: QPM Edit Version
+         - name: Set release version
            run: |
-              qpm package edit --version "${{ steps.get_tag_version.outputs.VERSION }}"
+              qpm package edit --version "${{ inputs.version }}"
 
          - name: Read build metadata
            id: build-metadata
@@ -147,45 +157,15 @@ jobs:
               ScoreSaberOfficialBuildId: ${{ steps.official-build.outputs.build_id }}
               ScoreSaberOfficialBuildCredential: ${{ steps.official-build.outputs.credential }}
            run: |
-              cd ${GITHUB_WORKSPACE}
-              qpm qmod build
+              cd "${GITHUB_WORKSPACE}"
               pwsh -Command ./scripts/build.ps1
+              qpm qmod manifest
 
-         - name: Create Qmod
+         - name: Create qmod
            run: |
-              pwsh -Command ./scripts/createqmod.ps1 ${{env.qmodName}}
+              pwsh -Command ./scripts/createqmod.ps1 "${{ env.qmodName }}"
 
-         # Commit the change to the package
-         - name: Configure commit
-           run: |
-              git config user.name "Github Actions"
-              git config user.email "<>"
-
-         - name: Commit Edit Version
-           run: |
-              git add ./qpm.json
-              git commit -m "Update Version and post restore" --allow-empty
-
-         # Then, we want to use the commit we have just made, and force push our tag to that commit
-         - name: Get Commit ID
-           id: get_commit_id
-           run: |
-              echo `git rev-parse HEAD`
-              echo "ID=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
-         - name: Force create tag
-           run: |
-              git tag --force ${{ steps.get_tag_version.outputs.TAG }} ${{ steps.get_commit_id.outputs.ID }}
-
-         # Then, push and upload our artifacts
-         - name: Create and push version specific branch
-           env:
-              GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-           run: |
-              git branch version-${{ steps.get_tag_version.outputs.TAG }}
-              git push -u origin version-${{ steps.get_tag_version.outputs.TAG }} --force --tags
-
-         - name: Get Library Name
+         - name: Get library name
            id: libname
            run: |
               cd ./build/
@@ -193,13 +173,29 @@ jobs:
               files=( $pattern )
               echo "NAME=${files[0]}" >> "$GITHUB_OUTPUT"
 
-         - name: Release
-           uses: softprops/action-gh-release@v1
+         - name: Upload qmod artifact
+           uses: actions/upload-artifact@v4
            with:
-              name: ScoreSaber Quest ${{ steps.get_tag_version.outputs.VERSION }}
-              body: "Official ScoreSaber Quest build."
-              prerelease: ${{ steps.get_tag_version.outputs.PRERELEASE }}
-              make_latest: ${{ steps.get_tag_version.outputs.MAKE_LATEST }}
+              name: ${{ env.qmodName }}.qmod
+              path: ./${{ env.qmodName }}.qmod
+              if-no-files-found: error
+
+         - name: Upload binary artifact
+           uses: actions/upload-artifact@v4
+           with:
+              name: ${{ steps.libname.outputs.NAME }}
+              path: ./build/${{ steps.libname.outputs.NAME }}
+              if-no-files-found: error
+
+         - name: Release
+           uses: softprops/action-gh-release@v2
+           with:
+              tag_name: v${{ inputs.version }}
+              target_commitish: ${{ github.sha }}
+              name: ScoreSaber Quest ${{ inputs.version }}
+              body: ${{ inputs.release_body }}
+              prerelease: ${{ inputs.prerelease }}
+              make_latest: ${{ inputs.make_latest }}
               files: |
                  ./${{ env.qmodName }}.qmod
                  ./build/${{ steps.libname.outputs.NAME }}
