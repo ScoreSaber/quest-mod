@@ -126,7 +126,7 @@ jobs:
                 -Uri "$env:ACTIONS_ID_TOKEN_REQUEST_URL&audience=$audience" `
                 -Headers @{ Authorization = "Bearer $env:ACTIONS_ID_TOKEN_REQUEST_TOKEN" }
 
-              $supportedVersions = '${{ steps.build-metadata.outputs.supported_versions }}' | ConvertFrom-Json
+              $supportedVersions = '${{ steps.build-metadata.outputs.supported_versions }}' | ConvertFrom-Json -NoEnumerate
               $buildId = "scoresaber-quest-${{ steps.build-metadata.outputs.game_version }}-${{ github.run_id }}-${{ github.run_attempt }}"
               $body = @{
                 buildId = $buildId
