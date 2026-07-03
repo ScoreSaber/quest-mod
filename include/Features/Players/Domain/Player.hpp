@@ -16,6 +16,7 @@ namespace ScoreSaber::Data
 
         std::string id;
         std::u16string name;
+        std::string plainName;
         std::string profilePicture;
         std::string country;
         double pp;

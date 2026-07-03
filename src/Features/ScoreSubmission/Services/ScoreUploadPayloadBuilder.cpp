@@ -10,6 +10,7 @@
 #include <GlobalNamespace/BeatmapCharacteristicSO.hpp>
 #include <GlobalNamespace/BeatmapDifficultyMethods.hpp>
 #include <GlobalNamespace/OVRPlugin.hpp>
+#include <paper2_scotland2/shared/string_convert.hpp>
 #include <algorithm>
 #include <iomanip>
 #include <sstream>
@@ -115,7 +116,8 @@ namespace ScoreSaber::Features::ScoreSubmission::Services
         std::string deviceController = fmt::format("standalone_controller:(ovrplugin):{:s}({:d})", StringUtils::stringify_OVRPlugin_Controller(OVRPlugin::GetActiveController()), (int)OVRPlugin::GetActiveController());
 
         std::string uploadVersionHash = GetVersionHash();
-        ScoreSaberUploadData data(_gameSessionService->GetLocalPlayerName(),
+        std::optional<ScoreSaber::Data::GameSession> session = _gameSessionService->GetGameSession();
+        ScoreSaberUploadData data(Paper::StringConvert::from_utf8(session.has_value() ? session->playerName : ""),
                                   _gameSessionService->GetLocalPlayerId(),
                                   levelCompletionResults->multipliedScore,
                                   levelHash,

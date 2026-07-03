@@ -244,7 +244,10 @@ namespace ScoreSaber::Features::Players::Services
 
         Data::GameSession session;
         session.playerId = playerInfo.localPlayerData.id;
-        session.playerName = Paper::StringConvert::from_utf16(playerInfo.localPlayerData.name);
+        if (playerInfo.localPlayerInfo.has_value() && !playerInfo.localPlayerInfo->playerName.empty())
+            session.playerName = playerInfo.localPlayerInfo->playerName;
+        else
+            session.playerName = playerInfo.localPlayerData.plainName;
         session.sessionId = playerInfo.serverKey;
         session.sessionKey = playerInfo.playerKey;
         session.uploadTrust = playerInfo.uploadTrust;
@@ -420,6 +423,8 @@ namespace ScoreSaber::Features::Players::Services
                 if (state.player.has_value())
                 {
                     playerInfo.localPlayerData = state.player.value();
+                    if (playerInfo.localPlayerInfo.has_value() && !state.player->plainName.empty())
+                        playerInfo.localPlayerInfo->playerName = state.player->plainName;
                 }
             });
             return;
@@ -429,6 +434,8 @@ namespace ScoreSaber::Features::Players::Services
             if (playerData.has_value())
             {
                 playerInfo.localPlayerData = playerData.value();
+                if (playerInfo.localPlayerInfo.has_value() && !playerData->plainName.empty())
+                    playerInfo.localPlayerInfo->playerName = playerData->plainName;
             }
         });
     }

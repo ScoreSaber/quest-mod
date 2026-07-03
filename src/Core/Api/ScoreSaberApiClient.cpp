@@ -354,6 +354,7 @@ namespace ScoreSaber::Core::Api
             Data::Player player;
             player.id = source.Id;
             player.name = ToPlayerName(source.PlayerNameInGame, source.Name);
+            player.plainName = source.Name;
             player.profilePicture = source.Avatar;
             player.country = source.Country;
             player.pp = source.Stats.TotalPP;
@@ -381,6 +382,7 @@ namespace ScoreSaber::Core::Api
             Data::Player player;
             player.id = source.Id;
             player.name = ToPlayerName(source.PlayerNameInGame, source.Name);
+            player.plainName = source.Name;
             player.profilePicture = source.Avatar;
             player.country = source.Country;
             player.pp = source.Stats.TotalPP;
@@ -399,6 +401,7 @@ namespace ScoreSaber::Core::Api
             Data::Player player;
             player.id = source.Id;
             player.name = ToPlayerName(source.PlayerNameInGame, source.Name);
+            player.plainName = source.Name;
             player.profilePicture = source.Avatar;
             player.country = source.Country;
             player.pp = source.Stats.TotalPP;
