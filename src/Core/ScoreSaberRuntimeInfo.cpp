@@ -11,6 +11,17 @@ namespace ScoreSaber::Core
     namespace
     {
         std::string gameVersion;
+
+        std::string NormalizeGameVersion(std::string value)
+        {
+            size_t packageSuffix = value.find('_');
+            if (packageSuffix != std::string::npos)
+            {
+                value.resize(packageSuffix);
+            }
+
+            return value;
+        }
     }
 
     void ScoreSaberRuntimeInfo::ctor()
@@ -20,7 +31,7 @@ namespace ScoreSaber::Core
 
     void ScoreSaberRuntimeInfo::InitializeGameVersion()
     {
-        gameVersion = (std::string)UnityEngine::Application::get_version();
+        gameVersion = NormalizeGameVersion((std::string)UnityEngine::Application::get_version());
     }
 
     std::string ScoreSaberRuntimeInfo::PluginVersion()
