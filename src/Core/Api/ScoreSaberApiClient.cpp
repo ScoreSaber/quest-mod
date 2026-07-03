@@ -259,6 +259,21 @@ namespace ScoreSaber::Core::Api
             return source.Id > 0.0 || source.Rank > 0.0;
         }
 
+        bool IsSuccessfulUploadCreatedResponse(const ApiException& exception)
+        {
+            if (exception.statusCode != 201)
+                return false;
+
+            try
+            {
+                return GameUploadResponse::FromJson(exception.response).Success;
+            }
+            catch (...)
+            {
+                return false;
+            }
+        }
+
         Data::LeaderboardStatus ToLeaderboardStatus(const LeaderboardResponse& source)
         {
             if (StatusEquals(source.Realm.LeaderboardStatus, "ranked"))
@@ -486,6 +501,9 @@ namespace ScoreSaber::Core::Api
         }
         catch (const ApiException& exception)
         {
+            if (IsSuccessfulUploadCreatedResponse(exception))
+                return Data::Private::ScoreUploadResult::Success();
+
             ScoreSaberApiError error;
             error.statusCode = exception.statusCode;
             error.message = exception.message;
