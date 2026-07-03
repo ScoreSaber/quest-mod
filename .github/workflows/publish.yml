@@ -9,12 +9,16 @@ on:
       tags:
          - "v*"
 
+permissions:
+   contents: write
+   id-token: write
+
 jobs:
    publish:
       runs-on: ubuntu-latest
 
       steps:
-         - uses: actions/checkout@v3
+         - uses: actions/checkout@v4
            name: Checkout
            with:
               submodules: true
@@ -29,7 +33,7 @@ jobs:
 
          - name: QPM Dependencies Cache
            id: cache-qpm-deps
-           uses: actions/cache@v3
+           uses: actions/cache@v4
            env:
               cache-name: cache-qpm-deps
            with:
@@ -62,15 +66,86 @@ jobs:
          - name: Get Tag Version
            id: get_tag_version
            run: |
-              echo ${GITHUB_REF#refs/tags/}
-              echo ::set-output name=TAG::${GITHUB_REF#refs/tags/}
-              echo ::set-output name=VERSION::${GITHUB_REF#refs/tags/v}
+              tag="${GITHUB_REF#refs/tags/}"
+              version="${tag#v}"
+              prerelease=false
+              make_latest=true
+              if [[ "$version" == *-* ]]; then
+                 prerelease=true
+                 make_latest=false
+              fi
+
+              echo "$tag"
+              echo "TAG=$tag" >> "$GITHUB_OUTPUT"
+              echo "VERSION=$version" >> "$GITHUB_OUTPUT"
+              echo "PRERELEASE=$prerelease" >> "$GITHUB_OUTPUT"
+              echo "MAKE_LATEST=$make_latest" >> "$GITHUB_OUTPUT"
 
          - name: QPM Edit Version
            run: |
               qpm package edit --version "${{ steps.get_tag_version.outputs.VERSION }}"
 
+         - name: Read build metadata
+           id: build-metadata
+           run: |
+              plugin_version=$(jq -r '.info.version' qpm.json)
+              package_version=$(jq -r '.packageVersion' mod.template.json)
+              game_version="${package_version%%_*}"
+              upload_version_hash=$(printf "Quest%s%s" "$plugin_version" "$game_version" | md5sum | awk '{print $1}')
+              supported_versions=$(jq -cn \
+                 --arg gameVersion "$game_version" \
+                 --arg uploadVersionHash "$upload_version_hash" \
+                 '[{ gameVersion: $gameVersion, uploadVersionHash: $uploadVersionHash }]')
+
+              echo "Plugin Version: $plugin_version"
+              echo "Game Version: $game_version"
+              echo "Package Version: $package_version"
+              echo "Supported Versions: $supported_versions"
+              echo "plugin_version=$plugin_version" >> "$GITHUB_OUTPUT"
+              echo "game_version=$game_version" >> "$GITHUB_OUTPUT"
+              echo "package_version=$package_version" >> "$GITHUB_OUTPUT"
+              echo "upload_version_hash=$upload_version_hash" >> "$GITHUB_OUTPUT"
+              echo "supported_versions=$supported_versions" >> "$GITHUB_OUTPUT"
+
+         - name: Register official build
+           id: official-build
+           shell: pwsh
+           run: |
+              $audience = [Uri]::EscapeDataString("scoresaber-upload-build-registration")
+              $oidcResponse = Invoke-RestMethod `
+                -Uri "$env:ACTIONS_ID_TOKEN_REQUEST_URL&audience=$audience" `
+                -Headers @{ Authorization = "Bearer $env:ACTIONS_ID_TOKEN_REQUEST_TOKEN" }
+
+              $supportedVersions = '${{ steps.build-metadata.outputs.supported_versions }}' | ConvertFrom-Json
+              $buildId = "scoresaber-quest-${{ steps.build-metadata.outputs.game_version }}-${{ github.run_id }}-${{ github.run_attempt }}"
+              $body = @{
+                buildId = $buildId
+                pluginVersion = "${{ steps.build-metadata.outputs.plugin_version }}"
+                gameVersion = "${{ steps.build-metadata.outputs.game_version }}"
+                uploadVersionHash = "${{ steps.build-metadata.outputs.upload_version_hash }}"
+                supportedVersions = $supportedVersions
+                protocolVersion = 2
+                commitSha = "${{ github.sha }}"
+                sourceRepository = "${{ github.repository }}"
+                sourceRef = "${{ github.ref }}"
+                sourceWorkflowRef = "${{ github.workflow_ref }}"
+              } | ConvertTo-Json -Depth 8
+
+              $response = Invoke-RestMethod `
+                -Uri "https://scoresaber.com/api/v2/game/official-builds" `
+                -Method Post `
+                -ContentType "application/json" `
+                -Headers @{ Authorization = "Bearer $($oidcResponse.value)" } `
+                -Body $body
+
+              Write-Output "::add-mask::$($response.credential)"
+              "build_id=$($response.build.buildId)" >> $env:GITHUB_OUTPUT
+              "credential=$($response.credential)" >> $env:GITHUB_OUTPUT
+
          - name: Build
+           env:
+              ScoreSaberOfficialBuildId: ${{ steps.official-build.outputs.build_id }}
+              ScoreSaberOfficialBuildCredential: ${{ steps.official-build.outputs.credential }}
            run: |
               cd ${GITHUB_WORKSPACE}
               qpm qmod build
@@ -96,7 +171,7 @@ jobs:
            id: get_commit_id
            run: |
               echo `git rev-parse HEAD`
-              echo ::set-output name=ID::`git rev-parse HEAD`
+              echo "ID=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
          - name: Force create tag
            run: |
@@ -116,12 +191,15 @@ jobs:
               cd ./build/
               pattern="lib${module_id}*.so"
               files=( $pattern )
-              echo ::set-output name=NAME::"${files[0]}"
+              echo "NAME=${files[0]}" >> "$GITHUB_OUTPUT"
 
          - name: Release
            uses: softprops/action-gh-release@v1
            with:
-              body: "**DO NOT USE THIS DOWNLOAD IF YOU WANT TO RUN SCORESABER ON YOUR QUEST! IT WILL NOT AUTHENTICATE PROPERLY!**\nDownload it from https://scoresaber.com/quest instead!"
+              name: ScoreSaber Quest ${{ steps.get_tag_version.outputs.VERSION }}
+              body: "Official ScoreSaber Quest build."
+              prerelease: ${{ steps.get_tag_version.outputs.PRERELEASE }}
+              make_latest: ${{ steps.get_tag_version.outputs.MAKE_LATEST }}
               files: |
                  ./${{ env.qmodName }}.qmod
                  ./build/${{ steps.libname.outputs.NAME }}

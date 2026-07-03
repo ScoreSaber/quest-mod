@@ -2,7 +2,7 @@
 #include <beatsaber-hook/shared/config/rapidjson-utils.hpp>
 
 #include <GlobalNamespace/OVRPlugin.hpp>
-#include "Data/Score.hpp"
+#include "Features/Leaderboards/Domain/Score.hpp"
 #include <beatsaber-hook/shared/utils/typedefs.h>
 #include <custom-types/shared/register.hpp>
 #include <custom-types/shared/types.hpp>
@@ -17,8 +17,6 @@ namespace StringUtils
     std::string GetEnv(const std::string& var);
 
     std::string ReplaceInvalidChars(std::string fileName);
-
-    std::string GetRoleColor(std::string role);
 
     std::string FormatScore(std::string percent);
     std::u16string FormatScore(double s);
@@ -35,10 +33,6 @@ namespace StringUtils
 
     std::string Truncate(std::string str, size_t width, bool show_ellipsis);
     bool Contains(std::string haystack, std::string needle);
-
-    std::string RemoveTrailingZeros(std::string s, int zeros);
-
-    std::string ColorizePosNeg(std::string s);
 
     std::vector<std::string> split(const std::string& s, char delim);
 

@@ -23,13 +23,21 @@ namespace ScoreSaber::Data::Private {
         extern bool showScorePP;
         extern bool showStatusText;
         extern bool saveLocalReplays;
-        extern bool enableCountryLeaderboards; // Not yet implemented
+        extern bool enableCountryLeaderboards;
         extern std::string locationFilterMode;
         extern bool hideNAScoresFromLeaderboard;
-        extern bool hasClickedScoreSaberLogo; // Not yet implemented
+        extern bool hasClickedScoreSaberLogo;
         extern bool hasOpenedReplayUI;
         extern bool leftHandedReplayUI;
         extern bool lockedReplayUIMode;
+        extern bool replayOverrideHandedness;
+        extern bool useRecordedPlayerSettings;
+        extern bool shareHsvProfiles;
+        extern bool publicLivePresenceOptOut;
+        extern bool liveChatOverlayEnabled;
+        extern bool liveChatOverlayGameplayEnabled;
+        extern float liveChatOverlayScale;
+        extern float liveChatOverlayTextScale;
         extern std::vector<SpectatorPoseRoot> spectatorPositions;
 
         void InitializeDefaults();

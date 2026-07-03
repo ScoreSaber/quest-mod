@@ -6,7 +6,7 @@
   "info": {
     "name": "ScoreSaber",
     "id": "scoresaber",
-    "version": "1.0.0",
+    "version": "3.4.0",
     "url": null,
     "additionalData": {
       "overrideSoName": "libscoresaber.so",
@@ -16,10 +16,10 @@
   "workspace": {
     "scripts": {
       "build": [
-        "pwsh ./scripts/build.ps1"
+        "bash ./scripts/build.sh"
       ],
       "clean": [
-        "pwsh ./scripts/build.ps1 -clean"
+        "bash ./scripts/build.sh --clean"
       ],
       "copy": [
         "pwsh ./scripts/copy.ps1 $0:?"
@@ -110,6 +110,16 @@
     {
       "id": "metacore",
       "versionRange": "^1.4.0",
+      "additionalData": {}
+    },
+    {
+      "id": "zip",
+      "versionRange": "^1.7.4",
+      "additionalData": {}
+    },
+    {
+      "id": "songcore",
+      "versionRange": "~1.1.26",
       "additionalData": {}
     }
   ]

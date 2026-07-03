@@ -12,7 +12,7 @@ struct IncludedAsset {
         array->max_length = end - start - 33;
         *(end - 1)= '\0';
     }
-    
+
     operator ArrayW<uint8_t>() const {
         init();
         return array;
@@ -21,7 +21,7 @@ struct IncludedAsset {
     operator std::string_view() const {
         return { reinterpret_cast<char*>(array->_values), array->get_Length() };
     }
-    
+
     operator std::span<uint8_t>() const {
         return { array->_values, array->get_Length() };
     }
@@ -43,8 +43,29 @@ struct IncludedAsset {
 
 namespace IncludedAssets {
 
+	DECLARE_FILE(CompeteCodeEntryViewController_bsml)
+	DECLARE_FILE(CompeteLoadingViewController_bsml)
+	DECLARE_FILE(CompeteModeSelectionViewController_bsml)
+	DECLARE_FILE(CompetePlayerListViewController_bsml)
+	DECLARE_FILE(CompeteRoomListViewController_bsml)
+	DECLARE_FILE(CompeteRoomViewController_bsml)
+	DECLARE_FILE(LiveChatFloatingViewController_bsml)
 	DECLARE_FILE(MainSettingsViewController_bsml)
+	DECLARE_FILE(QuestPairingModal_bsml)
+	DECLARE_FILE(TournamentBrowserViewController_bsml)
+	DECLARE_FILE(bri_ish_png)
+	DECLARE_FILE(cacert_pem)
+	DECLARE_FILE(cmb_blush_png)
+	DECLARE_FILE(cmb_png)
+	DECLARE_FILE(crown_bronze_png)
+	DECLARE_FILE(crown_rain_png)
+	DECLARE_FILE(crown_silver_png)
+	DECLARE_FILE(crown_umby_png)
+	DECLARE_FILE(cyanisa_furry)
 	DECLARE_FILE(imber_panel_bsml)
+	DECLARE_FILE(light_sabers_png)
+	DECLARE_FILE(logo_flushed_png)
+	DECLARE_FILE(logo_large_png)
 	DECLARE_FILE(replay_png)
 
 }

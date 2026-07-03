@@ -6,19 +6,24 @@
 #include <GlobalNamespace/HealthWarningFlowCoordinator.hpp>
 #include <GlobalNamespace/MultiplayerLocalActivePlayerInstaller.hpp>
 #include <GlobalNamespace/StandardGameplayInstaller.hpp>
-#include "ReplaySystem/ReplayLoader.hpp"
 
-#include "Data/Private/ReplayReader.hpp"
+#include "Features/Replays/Format/ReplayReader.hpp"
 #include "Data/Private/Settings.hpp"
+#include "Core/AppInstaller.hpp"
+#include "Core/ScoreSaberRuntimeInfo.hpp"
 #include "MainInstaller.hpp"
-#include "ReplaySystem/Installers/ImberInstaller.hpp"
-#include "ReplaySystem/Installers/PlaybackInstaller.hpp"
-#include "ReplaySystem/Installers/RecordInstaller.hpp"
+#include "Features/Replays/ReplayFeatureInstaller.hpp"
+#include "Features/Replays/Installers/ImberInstaller.hpp"
+#include "Features/Replays/Installers/PlaybackInstaller.hpp"
+#include "Features/Replays/Installers/RecordInstaller.hpp"
+#include "Features/Live/LiveGameplayInstaller.hpp"
+#include "Features/Replays/Playback/ReplayPlaybackRegistry.hpp"
+#include "Features/Replays/ReplayStateRegistry.hpp"
 #include "Services/FileService.hpp"
-#include "Services/PlayerService.hpp"
+#include "Features/Players/Services/PlayerService.hpp"
 #include "Services/ReplayService.hpp"
-#include "UI/Other/ProfilePictureView.hpp"
-#include "UI/Other/ScoreSaberLeaderboardView.hpp"
+#include "Features/Players/Profile/ProfilePictureView.hpp"
+#include "Features/Leaderboards/UI/ScoreSaberLeaderboardView.hpp"
 #include "Utils/TeamUtils.hpp"
 #include <bsml/shared/BSML.hpp>
 #include <bsml/shared/BSMLDataCache.hpp>
@@ -48,7 +53,8 @@ extern "C" __attribute((visibility("default"))) void setup(CModInfo *info) noexc
 
 void soft_restart()
 {
-    ScoreSaber::ReplaySystem::ReplayLoader::OnSoftRestart();
+    ScoreSaber::ReplaySystem::ReplayStateRegistry::Current.Reset();
+    ScoreSaber::ReplaySystem::Playback::ReplayPlaybackRegistry::Clear();
     ScoreSaber::Services::PlayerService::OnSoftRestart();
     ScoreSaber::Services::ReplayService::OnSoftRestart();
     ScoreSaber::UI::Other::ScoreSaberLeaderboardView::OnSoftRestart();
@@ -62,17 +68,21 @@ extern "C" __attribute((visibility("default"))) void late_load() noexcept
     BSML::Init();
     custom_types::Register::AutoRegister();
     Hooks::InstallHooks();
+    ScoreSaber::Core::ScoreSaberRuntimeInfo::InitializeGameVersion();
     ScoreSaber::Data::Private::Settings::LoadSettings();
     TeamUtils::Download();
     
     ScoreSaber::Services::FileService::EnsurePaths();
 
     auto zenjector = Lapiz::Zenject::Zenjector::Get();
+    zenjector->Install<ScoreSaber::Core::AppInstaller*>(Lapiz::Zenject::Location::App);
     zenjector->Install<ScoreSaber::MainInstaller*>(Lapiz::Zenject::Location::Menu);
-    zenjector->Install<ScoreSaber::ReplaySystem::Installers::ImberInstaller*>(Lapiz::Zenject::Location::StandardPlayer);
     zenjector->Install<ScoreSaber::ReplaySystem::Installers::PlaybackInstaller*>(Lapiz::Zenject::Location::StandardPlayer);
+    zenjector->Install<ScoreSaber::ReplaySystem::Installers::ImberInstaller*>(Lapiz::Zenject::Location::StandardPlayer);
     zenjector->Install<ScoreSaber::ReplaySystem::Installers::RecordInstaller*, GlobalNamespace::StandardGameplayInstaller*>();
     zenjector->Install<ScoreSaber::ReplaySystem::Installers::RecordInstaller*, GlobalNamespace::MultiplayerLocalActivePlayerInstaller*>();
+    zenjector->Install<ScoreSaber::Features::Live::LiveGameplayInstaller*, GlobalNamespace::StandardGameplayInstaller*>();
+    zenjector->Install<ScoreSaber::Features::Live::LiveGameplayInstaller*, GlobalNamespace::MultiplayerLocalActivePlayerInstaller*>();
 
     BSML::Events::onGameDidRestart.addCallback(soft_restart);
 }

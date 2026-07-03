@@ -33,6 +33,27 @@ add_compile_options(-DNDEBUG)
 add_compile_definitions(VERSION=\"${MOD_VERSION}\")
 add_compile_definitions(MOD_ID=\"${MOD_ID}\")
 
+foreach(upload_trust_var
+    ScoreSaberOfficialBuildId
+    ScoreSaberOfficialBuildCredential
+    ScoreSaberOfficialArtifactSha256
+    ScoreSaberDevelopmentUploadToken
+    ScoreSaberDevelopmentAuthNonce
+    ScoreSaberDevelopmentPlayerId
+    ScoreSaberDevelopmentPlayerName)
+    if(NOT DEFINED ${upload_trust_var})
+        set(${upload_trust_var} "$ENV{${upload_trust_var}}" CACHE STRING "ScoreSaber upload trust metadata")
+    endif()
+endforeach()
+
+add_compile_definitions(SCORESABER_OFFICIAL_BUILD_ID=\"${ScoreSaberOfficialBuildId}\")
+add_compile_definitions(SCORESABER_OFFICIAL_BUILD_CREDENTIAL=\"${ScoreSaberOfficialBuildCredential}\")
+add_compile_definitions(SCORESABER_OFFICIAL_ARTIFACT_SHA256=\"${ScoreSaberOfficialArtifactSha256}\")
+add_compile_definitions(SCORESABER_DEVELOPMENT_UPLOAD_TOKEN=\"${ScoreSaberDevelopmentUploadToken}\")
+add_compile_definitions(SCORESABER_DEVELOPMENT_AUTH_NONCE=\"${ScoreSaberDevelopmentAuthNonce}\")
+add_compile_definitions(SCORESABER_DEVELOPMENT_PLAYER_ID=\"${ScoreSaberDevelopmentPlayerId}\")
+add_compile_definitions(SCORESABER_DEVELOPMENT_PLAYER_NAME=\"${ScoreSaberDevelopmentPlayerName}\")
+
 # recursively get all src files
 RECURSE_FILES(cpp_file_list ${SOURCE_DIR}/*.cpp)
 RECURSE_FILES(c_file_list ${SOURCE_DIR}/*.c)

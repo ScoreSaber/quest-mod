@@ -32,5 +32,6 @@ namespace TeamUtils
 
     void ParseMembers(std::string_view doc);
     void Download();
+    bool IsLoaded();
     std::vector<TeamMember>& get_members(std::string_view type);
 } // namespace TeamUtils

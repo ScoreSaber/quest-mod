@@ -8,5 +8,6 @@ namespace ScoreSaber
     }
 }
 #define INFO(...) ::ScoreSaber::Logging::Logger.info(__VA_ARGS__)
+#define WARN(...) ::ScoreSaber::Logging::Logger.warn(__VA_ARGS__)
 #define ERROR(...) ::ScoreSaber::Logging::Logger.error(__VA_ARGS__)
 #define CRITICAL(...) ::ScoreSaber::Logging::Logger.critical(__VA_ARGS__)

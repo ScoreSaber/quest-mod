@@ -64,19 +64,6 @@ namespace StringUtils
         return result;
     }
 
-    std::string GetRoleColor(std::string role)
-    {
-        if (role.compare("Supporter") == 0)
-        {
-            return "#f76754";
-        }
-        if (role.compare("Ranking Team") == 0)
-        {
-            return "#1cbc9c";
-        }
-        return "#FFFFFF";
-    }
-
     std::u16string FormatScore(double s)
     {
         return Paper::StringConvert::from_utf8(fmt::format(" - (<color=#ffd42a>{:.2f}%</color>)", s));
@@ -92,32 +79,6 @@ namespace StringUtils
         s.insert(2, ".");
         s = s + "%";
         return " - (" + Colorize(s, "#ffd42a") + ") ";
-    }
-
-    std::string RemoveTrailingZeros(std::string s, int zeros)
-    {
-        for (int i = 0; i < zeros; i++)
-        {
-            s.pop_back();
-        }
-        return s;
-    }
-
-    std::string ColorizePosNeg(std::string s)
-    {
-        float f = stof(s);
-        if (f > 0)
-        {
-            return Colorize(s, "green");
-        }
-        else if (f < 0)
-        {
-            return Colorize(s, "red");
-        }
-        else
-        {
-            return s;
-        }
     }
 
     std::u16string FormatPP(const ::ScoreSaber::Data::Score&& score)
