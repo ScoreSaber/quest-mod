@@ -6,7 +6,7 @@
   "info": {
     "name": "ScoreSaber",
     "id": "scoresaber",
-    "version": "3.4.0",
+    "version": "3.4.1",
     "url": null,
     "additionalData": {
       "overrideSoName": "libscoresaber.so",

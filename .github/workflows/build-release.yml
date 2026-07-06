@@ -10,7 +10,7 @@ on:
          version:
             description: "Release version, without the v prefix"
             required: true
-            default: "3.4.0"
+            default: "3.4.1"
          prerelease:
             description: "Mark the GitHub release as a prerelease"
             required: true
