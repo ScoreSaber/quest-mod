@@ -19,6 +19,7 @@ namespace ScoreSaber::Features::ScoreSubmission::Services
         std::string encryptedScoreData;
         std::string uploadVersionHash;
         int multipliedScore = 0;
+        std::string serializedScoreData;
     };
 }
 
@@ -31,5 +32,6 @@ DECLARE_CLASS_CODEGEN(ScoreSaber::Features::ScoreSubmission::Services, ScoreUplo
 
   public:
     ScoreUploadPayload Build(GlobalNamespace::BeatmapLevel* beatmapLevel, GlobalNamespace::BeatmapKey beatmapKey, GlobalNamespace::LevelCompletionResults* levelCompletionResults, float playOutcomeTime, std::optional<ScoreSaber::Core::Gameplay::ScoreSaberPlayOutcome> playOutcomeOverride);
+    ScoreUploadPayload RebuildWithCurrentSession(const ScoreUploadPayload& payload);
     std::string GetVersionHash();
 };

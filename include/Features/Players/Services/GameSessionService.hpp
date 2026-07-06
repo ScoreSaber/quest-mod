@@ -33,6 +33,7 @@ DECLARE_CLASS_CODEGEN(ScoreSaber::Features::Players::Services, GameSessionServic
     uint64_t AddLoginStatusChangedHandler(std::function<void(LoginStatus, const std::string&)> handler);
     void RemoveLoginStatusChangedHandler(uint64_t token);
     void EnsureAuthenticated(bool forceRefresh, LoginCallback finished);
+    bool RefreshGameSession();
     bool RefreshUploadTrust();
     void GetPlayerInfo(std::string playerId, bool full, std::function<void(std::optional<ScoreSaber::Data::Player>)> finished);
     void UpdatePlayerInfo();

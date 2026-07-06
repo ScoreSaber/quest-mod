@@ -359,7 +359,7 @@ namespace ScoreSaber::Features::Players::Services
         });
     }
 
-    bool GameSessionService::RefreshUploadTrust()
+    bool GameSessionService::RefreshGameSession()
     {
         if (playerInfo.loginStatus != LoginStatus::Success)
             return false;
@@ -374,9 +374,14 @@ namespace ScoreSaber::Features::Players::Services
         }
         catch (const std::exception& exception)
         {
-            ERROR("Failed to refresh ScoreSaber upload trust: {:s}", exception.what());
+            ERROR("Failed to refresh ScoreSaber game session: {:s}", exception.what());
             return false;
         }
+    }
+
+    bool GameSessionService::RefreshUploadTrust()
+    {
+        return RefreshGameSession();
     }
 
     void GameSessionService::GetPlayerInfo(std::string playerId, bool full, std::function<void(std::optional<ScoreSaber::Data::Player>)> finished)

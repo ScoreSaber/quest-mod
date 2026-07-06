@@ -26,6 +26,7 @@ namespace ScoreSaber::Features::ScoreSubmission::Services
     namespace
     {
         constexpr int MaxUploadAttempts = 3;
+        constexpr std::chrono::minutes StaleGameSessionAge{30};
 
         std::string ToLower(std::string value)
         {
@@ -53,10 +54,20 @@ namespace ScoreSaber::Features::ScoreSubmission::Services
             return ContainsMessage(result, "nonce");
         }
 
+        bool IsAuthenticationError(const ScoreUploadResult& result)
+        {
+            long statusCode = result.error.has_value() ? result.error->statusCode : 0;
+            return statusCode == 401 || statusCode == 403 ||
+                   ContainsMessage(result, "unauthorized") ||
+                   ContainsMessage(result, "forbidden") ||
+                   ContainsMessage(result, "authentication") ||
+                   ContainsMessage(result, "session");
+        }
+
         bool IsRetryable(const ScoreUploadResult& result)
         {
             long statusCode = result.error.has_value() ? result.error->statusCode : 0;
-            return statusCode == 0 || statusCode >= 500 || IsUploadTrustError(result) || IsNonceError(result);
+            return statusCode == 0 || statusCode >= 500 || IsUploadTrustError(result) || IsNonceError(result) || IsAuthenticationError(result);
         }
 
         float GetPlayOutcomeTime(LevelCompletionResults* levelCompletionResults, float playOutcomeTime, float recordedFailTime)
@@ -127,8 +138,8 @@ namespace ScoreSaber::Features::ScoreSubmission::Services
         ScoreUploadResult UploadWithRetries(Core::Api::ScoreSaberApiClient& apiClient,
                                             ScoreSaber::Features::Players::Services::GameSessionService* gameSessionService,
                                             std::optional<ScoreSaber::Data::GameSession>& session,
-                                            const std::string& uploadPacket,
-                                            const std::string& uploadVersionHash,
+                                            ScoreSaber::Features::ScoreSubmission::Services::ScoreUploadPayloadBuilder* payloadBuilder,
+                                            ScoreUploadPayload& payload,
                                             const std::vector<char>& replay,
                                             ScoreSubmissionWorkflow::StatusChanged statusChanged)
         {
@@ -137,7 +148,7 @@ namespace ScoreSaber::Features::ScoreSubmission::Services
             {
                 Report(statusChanged, ScoreUploadStatus::Uploading, "Uploading score...");
                 INFO("Uploading score...");
-                uploadResult = apiClient.UploadScore(session.value(), uploadPacket, uploadVersionHash, replay);
+                uploadResult = apiClient.UploadScore(session.value(), payload.encryptedScoreData, payload.uploadVersionHash, replay);
                 if (uploadResult.success)
                 {
                     INFO("Score uploaded successfully");
@@ -152,18 +163,20 @@ namespace ScoreSaber::Features::ScoreSubmission::Services
 
                 if (attempt < MaxUploadAttempts && IsRetryable(uploadResult))
                 {
-                    if (IsUploadTrustError(uploadResult) && !gameSessionService->RefreshUploadTrust())
+                    bool shouldRefreshSession = IsUploadTrustError(uploadResult) || IsAuthenticationError(uploadResult);
+                    if (shouldRefreshSession && !gameSessionService->RefreshGameSession())
                     {
                         return uploadResult;
                     }
 
-                    if (IsUploadTrustError(uploadResult))
+                    if (shouldRefreshSession)
                     {
                         session = gameSessionService->GetGameSession();
                         if (!session.has_value())
                         {
                             return uploadResult;
                         }
+                        payload = payloadBuilder->RebuildWithCurrentSession(payload);
                     }
 
                     Report(statusChanged, ScoreUploadStatus::Retrying, fmt::format("Failed, attempting again ({:d} of {:d} tries...)", attempt, MaxUploadAttempts));
@@ -179,6 +192,7 @@ namespace ScoreSaber::Features::ScoreSubmission::Services
                          ScoreSaber::Utils::MaxScoreCache* maxScoreCache,
                          ScoreSaber::Features::Leaderboards::Services::LeaderboardQueryService* leaderboardQueryService,
                          ScoreSaber::Features::Players::Services::GameSessionService* gameSessionService,
+                         ScoreSaber::Features::ScoreSubmission::Services::ScoreUploadPayloadBuilder* payloadBuilder,
                          BeatmapLevel* beatmapLevel,
                          BeatmapKey beatmapKey,
                          ScoreUploadPayload payload,
@@ -191,10 +205,11 @@ namespace ScoreSaber::Features::ScoreSubmission::Services
             SafePtr<ScoreSaber::Utils::MaxScoreCache> maxScoreCacheSafe(maxScoreCache);
             SafePtr<ScoreSaber::Features::Leaderboards::Services::LeaderboardQueryService> leaderboardQueryServiceSafe(leaderboardQueryService);
             SafePtr<ScoreSaber::Features::Players::Services::GameSessionService> gameSessionServiceSafe(gameSessionService);
+            SafePtr<ScoreSaber::Features::ScoreSubmission::Services::ScoreUploadPayloadBuilder> payloadBuilderSafe(payloadBuilder);
             SafePtr<BeatmapLevel> beatmapLevelSafe(beatmapLevel);
 
-            ScoreSaber::Utils::Async::Run([replayStorageServiceSafe, maxScoreCacheSafe, leaderboardQueryServiceSafe, gameSessionServiceSafe, beatmapLevelSafe, beatmapKey, payload, replay = std::move(replay), saveLocalReplay, statusChanged, completed] {
-                maxScoreCacheSafe->GetMaxScore(beatmapLevelSafe.ptr(), beatmapKey, gc_aware_function([replayStorageServiceSafe, leaderboardQueryServiceSafe, gameSessionServiceSafe, beatmapLevelSafe, beatmapKey, payload, replay, saveLocalReplay, statusChanged, completed](int maxScore) {
+            ScoreSaber::Utils::Async::Run([replayStorageServiceSafe, maxScoreCacheSafe, leaderboardQueryServiceSafe, gameSessionServiceSafe, payloadBuilderSafe, beatmapLevelSafe, beatmapKey, payload, replay = std::move(replay), saveLocalReplay, statusChanged, completed] {
+                maxScoreCacheSafe->GetMaxScore(beatmapLevelSafe.ptr(), beatmapKey, gc_aware_function([replayStorageServiceSafe, leaderboardQueryServiceSafe, gameSessionServiceSafe, payloadBuilderSafe, beatmapLevelSafe, beatmapKey, payload, replay, saveLocalReplay, statusChanged, completed](int maxScore) {
                     leaderboardQueryServiceSafe->GetLeaderboardData(maxScore,
                         beatmapLevelSafe.ptr(), beatmapKey, PlatformLeaderboardsModel::ScoresScope::Global, 1, gc_aware_function([=](Data::InternalLeaderboard internalLeaderboard) {
                         bool showUploadState = ShouldShowUploadState(internalLeaderboard, payload.multipliedScore, saveLocalReplay);
@@ -204,6 +219,21 @@ namespace ScoreSaber::Features::ScoreSubmission::Services
                             INFO("Score was better than possible, not uploading!");
                             Complete(completed, Error("Failed to upload (score was impossible)"), showUploadState);
                             return;
+                        }
+
+                        ScoreUploadPayload uploadPayload = payload;
+                        auto lastAuthenticatedAtUtc = gameSessionServiceSafe->LastAuthenticatedAtUtc();
+                        if (lastAuthenticatedAtUtc != std::chrono::system_clock::time_point{} && std::chrono::system_clock::now() - lastAuthenticatedAtUtc > StaleGameSessionAge)
+                        {
+                            if (gameSessionServiceSafe->RefreshGameSession())
+                            {
+                                INFO("Refreshed stale ScoreSaber game session before upload.");
+                                uploadPayload = payloadBuilderSafe->RebuildWithCurrentSession(uploadPayload);
+                            }
+                            else
+                            {
+                                WARN("Failed to refresh stale ScoreSaber game session before upload; trying cached session.");
+                            }
                         }
 
                         std::optional<ScoreSaber::Data::GameSession> session = gameSessionServiceSafe->GetGameSession();
@@ -221,7 +251,7 @@ namespace ScoreSaber::Features::ScoreSubmission::Services
 
                         std::this_thread::sleep_for(std::chrono::milliseconds(1200));
                         Core::Api::ScoreSaberApiClient apiClient;
-                        ScoreUploadResult uploadResult = UploadWithRetries(apiClient, gameSessionServiceSafe.ptr(), session, payload.encryptedScoreData, payload.uploadVersionHash, replay, showUploadState ? statusChanged : nullptr);
+                        ScoreUploadResult uploadResult = UploadWithRetries(apiClient, gameSessionServiceSafe.ptr(), session, payloadBuilderSafe.ptr(), uploadPayload, replay, showUploadState ? statusChanged : nullptr);
 
                         if (uploadResult.success && showUploadState)
                         {
@@ -263,7 +293,7 @@ namespace ScoreSaber::Features::ScoreSubmission::Services
         float outcomeTime = GetPlayOutcomeTime(levelCompletionResults, playOutcomeTime, replayResult->failTime);
         ScoreUploadPayload payload = _payloadBuilder->Build(beatmapLevel, beatmapKey, levelCompletionResults, outcomeTime, playOutcomeOverride);
         INFO("Upload payload size: data={:d} chars, replay={:d} bytes", payload.encryptedScoreData.size(), replayResult->replay.size());
-        UploadScore(_replayStorageService, _maxScoreCache, _leaderboardQueryService, _gameSessionService, beatmapLevel, beatmapKey, payload, replayResult->replay, saveLocalReplay, statusChanged, completed);
+        UploadScore(_replayStorageService, _maxScoreCache, _leaderboardQueryService, _gameSessionService, _payloadBuilder, beatmapLevel, beatmapKey, payload, replayResult->replay, saveLocalReplay, statusChanged, completed);
     }
 
     void ScoreSubmissionWorkflow::DiscardReplay()

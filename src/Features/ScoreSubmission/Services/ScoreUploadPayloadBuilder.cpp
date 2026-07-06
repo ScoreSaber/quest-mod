@@ -98,6 +98,16 @@ namespace ScoreSaber::Features::ScoreSubmission::Services
             std::string playerId = gameSessionService->GetLocalPlayerId();
             return md5("f0b4a81c9bd3ded1081b365f7628781f-" + gameSessionService->GetPlayerKey() + "-" + playerId + "-f0b4a81c9bd3ded1081b365f7628781f");
         }
+
+        std::string EncryptUploadData(const std::string& uploadData, ScoreSaber::Features::Players::Services::GameSessionService* gameSessionService)
+        {
+            std::string key = BuildUploadKey(gameSessionService);
+            std::vector<unsigned char> keyBytes(key.begin(), key.end());
+            std::vector<unsigned char> uploadDataBytes(uploadData.begin(), uploadData.end());
+            std::string encryptedScoreData = ToHex(Panda(uploadDataBytes, keyBytes));
+            std::transform(encryptedScoreData.begin(), encryptedScoreData.end(), encryptedScoreData.begin(), ::toupper);
+            return encryptedScoreData;
+        }
     }
 
     void ScoreUploadPayloadBuilder::ctor(ScoreSaber::Features::Players::Services::GameSessionService* gameSessionService,
@@ -141,13 +151,18 @@ namespace ScoreSaber::Features::ScoreSubmission::Services
                                   deviceController);
 
         std::string uploadData = data.serialize();
-        std::string key = BuildUploadKey(_gameSessionService);
-        std::vector<unsigned char> keyBytes(key.begin(), key.end());
-        std::vector<unsigned char> uploadDataBytes(uploadData.begin(), uploadData.end());
-        std::string encryptedScoreData = ToHex(Panda(uploadDataBytes, keyBytes));
-        std::transform(encryptedScoreData.begin(), encryptedScoreData.end(), encryptedScoreData.begin(), ::toupper);
 
-        return {encryptedScoreData, uploadVersionHash, levelCompletionResults->multipliedScore};
+        return {EncryptUploadData(uploadData, _gameSessionService), uploadVersionHash, levelCompletionResults->multipliedScore, uploadData};
+    }
+
+    ScoreUploadPayload ScoreUploadPayloadBuilder::RebuildWithCurrentSession(const ScoreUploadPayload& payload)
+    {
+        if (payload.serializedScoreData.empty())
+        {
+            return payload;
+        }
+
+        return {EncryptUploadData(payload.serializedScoreData, _gameSessionService), payload.uploadVersionHash, payload.multipliedScore, payload.serializedScoreData};
     }
 
     std::string ScoreUploadPayloadBuilder::GetVersionHash()

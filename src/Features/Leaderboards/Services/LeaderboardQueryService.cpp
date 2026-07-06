@@ -74,6 +74,19 @@ namespace ScoreSaber::Features::Leaderboards::Services
             return errorText.find("leaderboard not found") != std::string::npos;
         }
 
+        bool IsAuthenticationResponse(const ScoreSaber::Core::Api::Generated::ApiException& exception)
+        {
+            if (exception.statusCode == 401 || exception.statusCode == 403)
+                return true;
+
+            std::string errorText = exception.response + " " + exception.message;
+            std::transform(errorText.begin(), errorText.end(), errorText.begin(), [](unsigned char c) { return std::tolower(c); });
+            return errorText.find("unauthorized") != std::string::npos ||
+                   errorText.find("forbidden") != std::string::npos ||
+                   errorText.find("authentication") != std::string::npos ||
+                   errorText.find("session") != std::string::npos;
+        }
+
         std::string GetPlayerId(const std::optional<ScoreSaber::Data::GameSession>& session, ScoreSaber::Features::Players::Services::GameSessionService* gameSessionService)
         {
             if (session.has_value())
@@ -82,6 +95,28 @@ namespace ScoreSaber::Features::Leaderboards::Services
             }
 
             return gameSessionService->GetLocalPlayerId();
+        }
+
+        ScoreSaber::Data::LeaderboardSnapshot GetLeaderboardWithSessionRefresh(ScoreSaber::Core::Api::ScoreSaberApiClient& apiClient,
+                                                                               ScoreSaber::Features::Players::Services::GameSessionService* gameSessionService,
+                                                                               const ScoreSaber::Data::LeaderboardQuery& query,
+                                                                               std::optional<ScoreSaber::Data::GameSession>& session)
+        {
+            try
+            {
+                return apiClient.GetLeaderboard(query, session.has_value() ? &session.value() : nullptr);
+            }
+            catch (const ScoreSaber::Core::Api::Generated::ApiException& exception)
+            {
+                if (!session.has_value() || !IsAuthenticationResponse(exception) || !gameSessionService->RefreshGameSession())
+                {
+                    throw;
+                }
+
+                WARN("ScoreSaber game session expired while loading leaderboard; refreshed session and retrying.");
+                session = gameSessionService->GetGameSession();
+                return apiClient.GetLeaderboard(query, session.has_value() ? &session.value() : nullptr);
+            }
         }
     }
 
@@ -118,7 +153,7 @@ namespace ScoreSaber::Features::Leaderboards::Services
                 ScoreSaber::Core::Api::ScoreSaberApiClient apiClient;
                 ScoreSaber::Data::LeaderboardQuery query = GetLeaderboardQuery(beatmapKey, scope, page, filterAroundCountry);
                 std::optional<ScoreSaber::Data::GameSession> session = self->_gameSessionService->GetGameSession();
-                ScoreSaber::Data::LeaderboardSnapshot leaderboard = apiClient.GetLeaderboard(query, session.has_value() ? &session.value() : nullptr);
+                ScoreSaber::Data::LeaderboardSnapshot leaderboard = GetLeaderboardWithSessionRefresh(apiClient, self->_gameSessionService, query, session);
                 self->_playerScoreCache->Remember(query, GetPlayerId(session, self->_gameSessionService), leaderboard.playerScore);
                 finished(ScoreSaber::Services::LeaderboardService::ParseLeaderboardData(std::move(leaderboard), beatmapLevelSafe.ptr(), beatmapKey, scope, page, filterAroundCountry, maxMultipliedScore, self->_replayStorageService));
             }
