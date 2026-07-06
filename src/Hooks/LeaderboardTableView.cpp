@@ -25,7 +25,10 @@ MAKE_AUTO_HOOK_MATCH(LeaderboardTableView_CellForIdx,
                      HMUI::TableView* tableView, int row)
 {
     HMUI::TableCell* tableCell = LeaderboardTableView_CellForIdx(self, tableView, row);
-    LeaderboardTableCell* cell = il2cpp_utils::cast<LeaderboardTableCell>(tableCell);
+    LeaderboardTableCell* cell = il2cpp_utils::try_cast<LeaderboardTableCell>(tableCell).value_or(nullptr);
+    if (cell == nullptr || cell->_playerNameText == nullptr || cell->_playerNameText->rectTransform == nullptr) {
+        return tableCell;
+    }
 
     if (!normalAnchor) {
         normalAnchor = cell->_playerNameText->rectTransform->anchoredPosition;
@@ -42,6 +45,10 @@ MAKE_AUTO_HOOK_MATCH(LeaderboardTableView_CellForIdx,
 
     if (row >= 0 && static_cast<std::size_t>(row) < ScoreSaberLeaderboardView::_cellClickingImages.size()) {
         auto clickImage = ScoreSaberLeaderboardView::_cellClickingImages[static_cast<std::size_t>(row)];
+        if (!clickImage || clickImage.ptr() == nullptr || clickImage->gameObject == nullptr || !ScoreSaberLeaderboardView::leaderboardScoreInfoButtonHandler) {
+            return cell;
+        }
+
         CellClicker* cellClicker = clickImage->gameObject->GetComponent<CellClicker*>();
         if (cellClicker == nullptr) {
             cellClicker = clickImage->gameObject->AddComponent<CellClicker*>();

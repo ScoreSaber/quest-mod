@@ -88,19 +88,35 @@ namespace ScoreSaber::ReplaySystem::Playback
 
     void ReplayTimeSyncController::UpdateTimes()
     {
+        if (_audioTimeSyncController == nullptr)
+        {
+            return;
+        }
+
         if(_heightPlayer){
             _heightPlayer->TimeUpdate(_audioTimeSyncController->songTime);
         }
-        _energyPlayer->TimeUpdate(_audioTimeSyncController->songTime); // needs to be run before the ScorePlayer
-        _comboPlayer->TimeUpdate(_audioTimeSyncController->songTime);
-        _multiplierPlayer->TimeUpdate(_audioTimeSyncController->songTime);
-        _scorePlayer->TimeUpdate(_audioTimeSyncController->songTime);
-        _posePlayer->TimeUpdate(_audioTimeSyncController->songTime);
-        _notePlayer->TimeUpdate(_audioTimeSyncController->songTime);
+        if (_energyPlayer != nullptr)
+            _energyPlayer->TimeUpdate(_audioTimeSyncController->songTime); // needs to be run before the ScorePlayer
+        if (_comboPlayer != nullptr)
+            _comboPlayer->TimeUpdate(_audioTimeSyncController->songTime);
+        if (_multiplierPlayer != nullptr)
+            _multiplierPlayer->TimeUpdate(_audioTimeSyncController->songTime);
+        if (_scorePlayer != nullptr)
+            _scorePlayer->TimeUpdate(_audioTimeSyncController->songTime);
+        if (_posePlayer != nullptr)
+            _posePlayer->TimeUpdate(_audioTimeSyncController->songTime);
+        if (_notePlayer != nullptr)
+            _notePlayer->TimeUpdate(_audioTimeSyncController->songTime);
     }
 
     void ReplayTimeSyncController::OverrideTime(float time)
     {
+        if (_audioTimeSyncController == nullptr)
+        {
+            return;
+        }
+
         if (std::abs(time - _audioTimeSyncController->songTime) <= 0.25f)
         {
             return;
@@ -112,28 +128,46 @@ namespace ScoreSaber::ReplaySystem::Playback
 
         _audioTimeSyncController->Pause();
 
-        ResetBeatmapObjects(_basicBeatmapObjectManager->_basicGameNotePoolContainer->activeItems);
-        ResetBeatmapObjects(_basicBeatmapObjectManager->_burstSliderHeadGameNotePoolContainer->activeItems);
-        ResetBeatmapObjects(_basicBeatmapObjectManager->_burstSliderGameNotePoolContainer->activeItems);
-        ResetBeatmapObjects(_basicBeatmapObjectManager->_bombNotePoolContainer->activeItems);
-        ResetBeatmapObjects(_basicBeatmapObjectManager->activeObstacleControllers);
-        
-        _callbackInitData->startFilterTime = time;
-        auto callbacks = _beatmapObjectCallbackController->_callbacksInTimes;
-
-        auto itr = callbacks->GetEnumerator();
-        while (itr.MoveNext())
+        if (_basicBeatmapObjectManager != nullptr)
         {
-            auto callback = itr._current.value;
-            if (callback->lastProcessedNode != nullptr && callback->lastProcessedNode->item->time > time)
-            {
-                callback->lastProcessedNode = nullptr;
-            }
+            if (_basicBeatmapObjectManager->_basicGameNotePoolContainer != nullptr)
+                ResetBeatmapObjects(_basicBeatmapObjectManager->_basicGameNotePoolContainer->activeItems);
+            if (_basicBeatmapObjectManager->_burstSliderHeadGameNotePoolContainer != nullptr)
+                ResetBeatmapObjects(_basicBeatmapObjectManager->_burstSliderHeadGameNotePoolContainer->activeItems);
+            if (_basicBeatmapObjectManager->_burstSliderGameNotePoolContainer != nullptr)
+                ResetBeatmapObjects(_basicBeatmapObjectManager->_burstSliderGameNotePoolContainer->activeItems);
+            if (_basicBeatmapObjectManager->_bombNotePoolContainer != nullptr)
+                ResetBeatmapObjects(_basicBeatmapObjectManager->_bombNotePoolContainer->activeItems);
+            ResetBeatmapObjects(_basicBeatmapObjectManager->activeObstacleControllers);
+        }
+        
+        if (_callbackInitData != nullptr)
+        {
+            _callbackInitData->startFilterTime = time;
         }
 
-        _beatmapObjectCallbackController->_prevSongTime = time - 0.01;
-        _beatmapObjectCallbackController->_songTime = time;
-        _beatmapObjectCallbackController->_startFilterTime = time;
+        if (_beatmapObjectCallbackController != nullptr)
+        {
+            auto callbacks = _beatmapObjectCallbackController->_callbacksInTimes;
+            if (callbacks != nullptr)
+            {
+                auto itr = callbacks->GetEnumerator();
+                while (itr.MoveNext())
+                {
+                    auto callback = itr._current.value;
+                    if (callback != nullptr && callback->lastProcessedNode != nullptr &&
+                        callback->lastProcessedNode->item != nullptr && callback->lastProcessedNode->item->time > time)
+                    {
+                        callback->lastProcessedNode = nullptr;
+                    }
+                }
+            }
+
+            _beatmapObjectCallbackController->_prevSongTime = time - 0.01;
+            _beatmapObjectCallbackController->_songTime = time;
+            _beatmapObjectCallbackController->_startFilterTime = time;
+        }
+
         _audioTimeSyncController->SeekTo(time / _audioTimeSyncController->timeScale);
         _audioTimeSyncController->_songTime = time;
         _audioTimeSyncController->Update();
@@ -147,23 +181,43 @@ namespace ScoreSaber::ReplaySystem::Playback
 
     void ReplayTimeSyncController::OverrideTimeScale(float newScale)
     {
+        if (_audioTimeSyncController == nullptr || _audioTimeSyncController->_audioSource == nullptr || _audioInitData == nullptr)
+        {
+            return;
+        }
+
         CancelAllHitSounds();
         _audioTimeSyncController->_audioSource->pitch = newScale;
         _audioTimeSyncController->_timeScale = newScale;
         _audioTimeSyncController->_audioStartTimeOffsetSinceStart = (Time::get_timeSinceLevelLoad() * _audioTimeSyncController->timeScale) - (_audioTimeSyncController->songTime + _audioInitData->songTimeOffset);
 
-        _audioManagerSO->musicPitch = 1.0f / newScale;
+        if (_audioManagerSO != nullptr)
+        {
+            _audioManagerSO->musicPitch = 1.0f / newScale;
+        }
         _audioTimeSyncController->Update();
     }
 
     void ReplayTimeSyncController::CancelAllHitSounds()
     {
+        if (_noteCutSoundEffectManager == nullptr)
+        {
+            return;
+        }
+
         auto noteCutPool = _noteCutSoundEffectManager->_noteCutSoundEffectPoolContainer;
+        if (noteCutPool == nullptr || noteCutPool->activeItems == nullptr)
+        {
+            _noteCutSoundEffectManager->_prevNoteATime = -1.0f;
+            _noteCutSoundEffectManager->_prevNoteBTime = -1.0f;
+            return;
+        }
+
         auto noteCutPoolItems = noteCutPool->activeItems;
         for (int i = 0; i < noteCutPoolItems->Count; i++)
         {
             auto effect = noteCutPoolItems->get_Item(i);
-            if (effect->isActiveAndEnabled)
+            if (effect != nullptr && effect->isActiveAndEnabled)
             {
                 effect->StopPlayingAndFinish();
             }

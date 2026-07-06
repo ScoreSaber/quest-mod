@@ -48,6 +48,7 @@
 #include "Features/Replays/Playback/CutSoundEffectBuffer.hpp"
 #include "logging.hpp"
 #include <algorithm>
+#include <cstdint>
 #include <vector>
 
 using namespace UnityEngine;
@@ -56,23 +57,54 @@ using namespace GlobalNamespace;
 using namespace ScoreSaber::Data::Private;
 using namespace ScoreSaber::ReplaySystem;
 
+namespace
+{
+    bool _scoreControllerLateUpdateRunning = false;
+
+    struct ScoreControllerLateUpdateScope
+    {
+        bool acquired = false;
+
+        ScoreControllerLateUpdateScope()
+        {
+            if (!_scoreControllerLateUpdateRunning)
+            {
+                _scoreControllerLateUpdateRunning = true;
+                acquired = true;
+            }
+        }
+
+        ~ScoreControllerLateUpdateScope()
+        {
+            if (acquired)
+            {
+                _scoreControllerLateUpdateRunning = false;
+            }
+        }
+    };
+}
+
 namespace ScoreSaber::ReplaySystem::Playback::CutSoundEffectBuffer
 {
     namespace
     {
         bool _buffering = false;
         bool _bufferCoroutineRunning = false;
+        bool _flushing = false;
+        std::uint64_t _generation = 0;
         UnityW<NoteCutSoundEffectManager> _spawnEffectManager;
         std::vector<UnityW<NoteController>> _effects;
     }
 
-    custom_types::Helpers::Coroutine FlushBufferedNoteSpawns();
+    custom_types::Helpers::Coroutine FlushBufferedNoteSpawns(std::uint64_t generation);
 
     void Reset()
     {
+        ++_generation;
         _spawnEffectManager = nullptr;
         _effects.clear();
         _bufferCoroutineRunning = false;
+        _flushing = false;
         _buffering = false;
     }
 
@@ -95,17 +127,39 @@ namespace ScoreSaber::ReplaySystem::Playback::CutSoundEffectBuffer
         return _bufferCoroutineRunning;
     }
 
+    bool IsFlushing()
+    {
+        return _flushing;
+    }
+
     void SetCoroutineRunning(bool value)
     {
         _bufferCoroutineRunning = value;
     }
 
+    void SetFlushing(bool value)
+    {
+        _flushing = value;
+    }
+
     void ResetForManager(NoteCutSoundEffectManager* manager)
     {
+        ++_generation;
         _spawnEffectManager = manager;
         _effects.clear();
         _bufferCoroutineRunning = false;
+        _flushing = false;
         _buffering = false;
+    }
+
+    std::uint64_t CurrentGeneration()
+    {
+        return _generation;
+    }
+
+    bool IsCurrentGeneration(std::uint64_t generation)
+    {
+        return generation == _generation;
     }
 
     NoteCutSoundEffectManager* CurrentManager()
@@ -182,6 +236,12 @@ MAKE_AUTO_HOOK_MATCH(NoteCutSoundEffectManager_HandleNoteWasSpawned, &NoteCutSou
     }
 
     using namespace ScoreSaber::ReplaySystem::Playback::CutSoundEffectBuffer;
+    if (IsFlushing())
+    {
+        NoteCutSoundEffectManager_HandleNoteWasSpawned(self, noteController);
+        return;
+    }
+
     if (!IsKnownManager(self))
     {
         ResetForManager(self);
@@ -203,29 +263,36 @@ MAKE_AUTO_HOOK_MATCH(NoteCutSoundEffectManager_HandleNoteWasSpawned, &NoteCutSou
 
     if (!IsCoroutineRunning())
     {
+        auto generation = CurrentGeneration();
         SetCoroutineRunning(true);
-        BSML::SharedCoroutineStarter::StartCoroutine(custom_types::Helpers::CoroutineHelper::New(FlushBufferedNoteSpawns()));
+        BSML::SharedCoroutineStarter::StartCoroutine(custom_types::Helpers::CoroutineHelper::New(FlushBufferedNoteSpawns(generation)));
     }
 }
 
 namespace ScoreSaber::ReplaySystem::Playback::CutSoundEffectBuffer
 {
-    custom_types::Helpers::Coroutine FlushBufferedNoteSpawns()
+    custom_types::Helpers::Coroutine FlushBufferedNoteSpawns(std::uint64_t generation)
     {
-        while (HasQueuedEffects())
+        while (IsCurrentGeneration(generation) && ReplayStateRegistry::IsPlaybackEnabled() && HasQueuedEffects())
         {
             auto noteController = PopEffect();
             auto manager = Manager();
             if (manager != nullptr && noteController.isAlive())
             {
+                SetFlushing(true);
                 Hook_NoteCutSoundEffectManager_HandleNoteWasSpawned::NoteCutSoundEffectManager_HandleNoteWasSpawned(manager, noteController.ptr());
+                SetFlushing(false);
             }
 
             co_yield reinterpret_cast<System::Collections::IEnumerator*>(UnityEngine::WaitForEndOfFrame::New_ctor());
         }
 
-        SetBuffering(false);
-        SetCoroutineRunning(false);
+        if (IsCurrentGeneration(generation))
+        {
+            SetFlushing(false);
+            SetBuffering(false);
+            SetCoroutineRunning(false);
+        }
         co_return;
     }
 }
@@ -315,13 +382,29 @@ MAKE_AUTO_HOOK_MATCH(PrepareLevelCompletionResults_FillLevelCompletionResults, &
 }
 
 // CancelScoreControllerBufferFinisher
-MAKE_AUTO_HOOK_ORIG_MATCH(ScoreController_LateUpdate, &ScoreController::LateUpdate, void, ScoreController* self)
+MAKE_AUTO_HOOK_MATCH(ScoreController_LateUpdate, &ScoreController::LateUpdate, void, ScoreController* self)
 {
     if (!ScoreSaber::ReplaySystem::ReplayStateRegistry::IsPlaybackEnabled())
     {
         ScoreController_LateUpdate(self);
         return;
     }
+
+    ScoreControllerLateUpdateScope runningScope;
+    if (!runningScope.acquired)
+    {
+        return;
+    }
+
+    if (self == nullptr || self->_sortedNoteTimesWithoutScoringElements == nullptr ||
+        self->_sortedScoringElementsWithoutMultiplier == nullptr || self->_scoringElementsWithMultiplier == nullptr ||
+        self->_scoringElementsToRemove == nullptr || self->_audioTimeSyncController == nullptr ||
+        self->_scoreMultiplierCounter == nullptr || self->_maxScoreMultiplierCounter == nullptr ||
+        self->_gameplayModifiersModel == nullptr || self->_gameEnergyCounter == nullptr)
+    {
+        return;
+    }
+
     float num = (self->_sortedNoteTimesWithoutScoringElements->Count > 0) ? self->_sortedNoteTimesWithoutScoringElements->get_Item(0) : 3.4028235E+38f;
     float num2 = self->_audioTimeSyncController->songTime + 0.15f;
 
@@ -330,6 +413,12 @@ MAKE_AUTO_HOOK_ORIG_MATCH(ScoreController_LateUpdate, &ScoreController::LateUpda
     for (int i = 0; i < self->_sortedScoringElementsWithoutMultiplier->Count; i++)
     {
         auto scoringElement = self->_sortedScoringElementsWithoutMultiplier->get_Item(i);
+        if (scoringElement == nullptr)
+        {
+            num3++;
+            continue;
+        }
+
         if (scoringElement->time >= num2 && scoringElement->time <= num)
         {
             break;
@@ -356,6 +445,12 @@ MAKE_AUTO_HOOK_ORIG_MATCH(ScoreController_LateUpdate, &ScoreController::LateUpda
     for (int j = 0; j < self->_scoringElementsWithMultiplier->Count; j++)
     {
         auto scoringElement2 = self->_scoringElementsWithMultiplier->get_Item(j);
+        if (scoringElement2 == nullptr)
+        {
+            self->_scoringElementsToRemove->Add(scoringElement2);
+            continue;
+        }
+
         if (scoringElement2->isFinished)
         {
             if ((float)scoringElement2->maxPossibleCutScore > 0.0f)
@@ -365,7 +460,15 @@ MAKE_AUTO_HOOK_ORIG_MATCH(ScoreController_LateUpdate, &ScoreController::LateUpda
                 // self->immediateMaxPossibleMultipliedScore += scoringElement2->maxPossibleCutScore * scoringElement2->maxMultiplier;
             }
             self->_scoringElementsToRemove->Add(scoringElement2);
-            if (self->scoringForNoteFinishedEvent)
+            bool canNotifyFinished = scoringElement2->noteData != nullptr;
+            if (auto goodCut = il2cpp_utils::try_cast<GoodCutScoringElement>(scoringElement2).value_or(nullptr))
+            {
+                canNotifyFinished = scoringElement2->noteData != nullptr &&
+                                    goodCut->_cutScoreBuffer != nullptr &&
+                                    goodCut->_cutScoreBuffer->noteCutInfo.noteData != nullptr;
+            }
+
+            if (canNotifyFinished && self->scoringForNoteFinishedEvent)
             {
                 self->scoringForNoteFinishedEvent->Invoke(scoringElement2);
             }
@@ -374,7 +477,10 @@ MAKE_AUTO_HOOK_ORIG_MATCH(ScoreController_LateUpdate, &ScoreController::LateUpda
     for (int k = 0; k < self->_scoringElementsToRemove->Count; k++)
     {
         auto scoringElement3 = self->_scoringElementsToRemove->get_Item(k);
-        self->DespawnScoringElement(scoringElement3);
+        if (scoringElement3 != nullptr)
+        {
+            self->DespawnScoringElement(scoringElement3);
+        }
         self->_scoringElementsWithMultiplier->Remove(scoringElement3);
     }
     self->_scoringElementsToRemove->Clear();

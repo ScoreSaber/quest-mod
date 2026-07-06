@@ -7,6 +7,7 @@
 #include <GlobalNamespace/LeaderboardTableView.hpp>
 #include <GlobalNamespace/LoadingControl.hpp>
 #include <GlobalNamespace/PlatformLeaderboardViewController.hpp>
+#include <HMUI/IconSegmentedControl.hpp>
 #include <HMUI/SegmentedControl.hpp>
 #include <System/Guid.hpp>
 #include <System/String.hpp>
@@ -22,6 +23,7 @@
 #include "Features/ScoreSubmission/Services/ScoreSubmissionService.hpp"
 #include "Features/Leaderboards/UI/Components/CellClicker.hpp"
 #include "Features/Leaderboards/Domain/ScoreSaberBeatmapKey.hpp"
+#include <algorithm>
 
 using namespace HMUI;
 using namespace UnityEngine;
@@ -47,8 +49,15 @@ MAKE_AUTO_HOOK_MATCH(
 
     if (useScoreSaber) {
         ScoreSaber::UI::Other::ScoreSaberLeaderboardView::DidActivate(self, firstActivation, addedToHeirarchy, screenSystemEnabling);
-        auto segmentedControl = self->_scopeSegmentedControl.cast<SegmentedControl>();
-        segmentedControl->SelectCellWithNumber(_lastScopeIndex);
+        auto segmentedControl = self->_scopeSegmentedControl;
+        if (segmentedControl != nullptr)
+        {
+            int cellCount = segmentedControl->_dataItems.size();
+            if (cellCount > 0)
+            {
+                segmentedControl->SelectCellWithNumber(std::clamp(_lastScopeIndex, 0, cellCount - 1));
+            }
+        }
     }
 }
 
@@ -73,6 +82,10 @@ MAKE_AUTO_HOOK_MATCH(PlatformLeaderboardViewController_Refresh,
     }
 
     for (auto holder : ScoreSaberLeaderboardView::_cellClickingImages) {
+        if (!holder || holder.ptr() == nullptr || holder->gameObject == nullptr) {
+            continue;
+        }
+
         CellClicker* existingCellClicker = holder->gameObject->GetComponent<CellClicker*>();
         if (existingCellClicker != nullptr) {
             GameObject::Destroy(existingCellClicker);
