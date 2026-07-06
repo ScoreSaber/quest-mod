@@ -1,12 +1,14 @@
 #include "Features/Replays/ReplayState.hpp"
 
 #include "Features/Replays/Playback/CutSoundEffectBuffer.hpp"
+#include "Features/Replays/Playback/ReplayCutEffects.hpp"
 
 namespace ScoreSaber::ReplaySystem
 {
     void ReplayState::Reset()
     {
         Playback::CutSoundEffectBuffer::Reset();
+        Playback::ReplayCutEffects::Reset();
         currentBeatmapLevel = nullptr;
         currentBeatmapKey = GlobalNamespace::BeatmapKey();
         currentModifiers.clear();
@@ -19,6 +21,7 @@ namespace ScoreSaber::ReplaySystem
     void ReplayState::BeginReplay(GlobalNamespace::BeatmapLevel* beatmapLevel, GlobalNamespace::BeatmapKey beatmapKey, std::string modifiers, std::u16string playerName)
     {
         Playback::CutSoundEffectBuffer::Reset();
+        Playback::ReplayCutEffects::Reset();
         currentBeatmapLevel = beatmapLevel;
         currentBeatmapKey = beatmapKey;
         currentModifiers = modifiers;
@@ -35,6 +38,7 @@ namespace ScoreSaber::ReplaySystem
     void ReplayState::EndPlayback()
     {
         Playback::CutSoundEffectBuffer::Reset();
+        Playback::ReplayCutEffects::Reset();
         isPlaybackEnabled = false;
     }
 }

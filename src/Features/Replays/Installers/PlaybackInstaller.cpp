@@ -7,6 +7,7 @@
 #include "Features/Replays/Playback/MultiplierPlayer.hpp"
 #include "Features/Replays/Playback/NotePlayer.hpp"
 #include "Features/Replays/Playback/PosePlayer.hpp"
+#include "Features/Replays/Playback/ReplayCutEffects.hpp"
 #include "Features/Replays/Playback/ReplayTimeSyncController.hpp"
 #include "Features/Replays/Playback/ScorePlayer.hpp"
 #include "Features/Replays/ReplayPlaybackContext.hpp"
@@ -34,6 +35,7 @@ namespace ScoreSaber::ReplaySystem::Installers
     {
         if (ScoreSaber::ReplaySystem::ReplayStateRegistry::IsModernPlaybackEnabled()) {
             auto container = Container;
+            Playback::ReplayCutEffects::SetReduceDebris(_gameplayCoreSceneSetupData->playerSpecificSettings->reduceDebris);
             container->Bind<ReplayPlaybackContext*>()->AsSingle();
             container->BindInterfacesAndSelfTo<Playback::PosePlayer*>()->AsSingle();
             container->BindInterfacesAndSelfTo<Playback::NotePlayer*>()->AsSingle();

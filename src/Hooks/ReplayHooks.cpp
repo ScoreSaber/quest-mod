@@ -11,6 +11,7 @@
 #include <GlobalNamespace/GoodCutScoringElement.hpp>
 #include <GlobalNamespace/LevelCompletionResults.hpp>
 #include <GlobalNamespace/MainCamera.hpp>
+#include <GlobalNamespace/NoteDebrisSpawner.hpp>
 #include <GlobalNamespace/NoteController.hpp>
 #include <GlobalNamespace/NoteCutSoundEffectManager.hpp>
 #include <GlobalNamespace/PauseController.hpp>
@@ -30,6 +31,7 @@
 #include <GlobalNamespace/UnityXRHelper.hpp>
 #include <GlobalNamespace/VariableMovementDataProvider.hpp>
 #include "Data/Private/Settings.hpp"
+#include "Features/Replays/Playback/ReplayCutEffects.hpp"
 #include "Features/Replays/Playback/ReplayPlaybackRegistry.hpp"
 #include "Features/Replays/Playback/ReplayNoteMissEventGuard.hpp"
 #include "Features/Replays/Playback/ReplaySaberVisibility.hpp"
@@ -235,6 +237,20 @@ MAKE_AUTO_HOOK_MATCH(SaberManager_Update, &SaberManager::Update, void, SaberMana
     {
         ScoreSaber::ReplaySystem::Playback::ReplaySaberVisibility::EnsureVisible(self);
     }
+}
+
+MAKE_AUTO_HOOK_MATCH(NoteDebrisSpawner_SpawnDebris, &NoteDebrisSpawner::SpawnDebris, void, NoteDebrisSpawner* self,
+                     NoteData::GameplayType noteGameplayType, Vector3 cutPoint, Vector3 cutNormal, float saberSpeed,
+                     Vector3 saberDir, Vector3 notePos, Quaternion noteRotation, Vector3 noteScale, ColorType colorType,
+                     float timeToNextColorNote, Vector3 moveVec)
+{
+    if (ScoreSaber::ReplaySystem::Playback::ReplayCutEffects::ShouldSuppressDebris())
+    {
+        return;
+    }
+
+    NoteDebrisSpawner_SpawnDebris(self, noteGameplayType, cutPoint, cutNormal, saberSpeed, saberDir, notePos, noteRotation, noteScale,
+                                  colorType, timeToNextColorNote, moveVec);
 }
 
 MAKE_AUTO_HOOK_MATCH(NoteCutSoundEffectManager_HandleNoteWasSpawned, &NoteCutSoundEffectManager::HandleNoteWasSpawned,
