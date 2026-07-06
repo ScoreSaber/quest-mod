@@ -1,4 +1,5 @@
 #include "Features/Replays/Playback/PosePlayer.hpp"
+#include "Features/Replays/Playback/ReplaySaberVisibility.hpp"
 #include "Features/Replays/ReplayTime.hpp"
 #include <GlobalNamespace/Saber.hpp>
 #include <GlobalNamespace/SettingsManager.hpp>
@@ -46,6 +47,7 @@ namespace ScoreSaber::ReplaySystem::Playback
     void PosePlayer::Initialize()
     {
         SetupCameras();
+        ReplaySaberVisibility::EnsureVisible(_saberManager);
         if (_saberManager && _saberManager->leftSaber)
         {
             auto leftController = _saberManager->leftSaber->transform->GetComponentInParent<GlobalNamespace::VRController*>();
@@ -153,6 +155,8 @@ namespace ScoreSaber::ReplaySystem::Playback
     void PosePlayer::UpdatePoses(Data::Private::VRPoseGroup activePose, Data::Private::VRPoseGroup nextPose)
     {
         float lerpTime = (_audioTimeSyncController->songTime - activePose.Time) / Mathf::Max(0.0001f, nextPose.Time - activePose.Time);
+
+        ReplaySaberVisibility::EnsureVisible(_saberManager);
 
         _playerTransforms->_headTransform->SetPositionAndRotation(VRVector3(activePose.Head.Position), VRQuaternion(activePose.Head.Rotation));
 

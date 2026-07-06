@@ -32,6 +32,7 @@
 #include "Data/Private/Settings.hpp"
 #include "Features/Replays/Playback/ReplayPlaybackRegistry.hpp"
 #include "Features/Replays/Playback/ReplayNoteMissEventGuard.hpp"
+#include "Features/Replays/Playback/ReplaySaberVisibility.hpp"
 #include "Features/Replays/ReplayStateRegistry.hpp"
 #include <System/Action.hpp>
 #include <System/Action_1.hpp>
@@ -225,6 +226,16 @@ namespace ScoreSaber::ReplaySystem::Playback::CutSoundEffectBuffer
 }
 
 // Player Hooks
+
+MAKE_AUTO_HOOK_MATCH(SaberManager_Update, &SaberManager::Update, void, SaberManager* self)
+{
+    SaberManager_Update(self);
+
+    if (ScoreSaber::ReplaySystem::ReplayStateRegistry::IsModernPlaybackEnabled())
+    {
+        ScoreSaber::ReplaySystem::Playback::ReplaySaberVisibility::EnsureVisible(self);
+    }
+}
 
 MAKE_AUTO_HOOK_MATCH(NoteCutSoundEffectManager_HandleNoteWasSpawned, &NoteCutSoundEffectManager::HandleNoteWasSpawned,
                      void, NoteCutSoundEffectManager* self, NoteController* noteController)
