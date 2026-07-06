@@ -105,7 +105,7 @@ jobs:
               supported_versions=$(jq -cn \
                  --arg gameVersion "$game_version" \
                  --arg uploadVersionHash "$upload_version_hash" \
-                 '[{ gameVersion: $gameVersion, uploadVersionHash: $uploadVersionHash }]')
+                 '[{ gameVersion: $gameVersion, uploadVersionHash: $uploadVersionHash, platform: "quest" }]')
 
               echo "Plugin Version: $plugin_version"
               echo "Game Version: $game_version"
@@ -133,6 +133,7 @@ jobs:
                 pluginVersion = "${{ steps.build-metadata.outputs.plugin_version }}"
                 gameVersion = "${{ steps.build-metadata.outputs.game_version }}"
                 uploadVersionHash = "${{ steps.build-metadata.outputs.upload_version_hash }}"
+                platform = "quest"
                 supportedVersions = $supportedVersions
                 protocolVersion = 2
                 commitSha = "${{ github.sha }}"
