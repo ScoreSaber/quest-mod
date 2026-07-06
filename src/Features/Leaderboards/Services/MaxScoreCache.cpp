@@ -28,12 +28,12 @@ namespace ScoreSaber::Utils {
     }
 
     void MaxScoreCache::GetMaxScore(BeatmapLevel* beatmapLevel, BeatmapKey beatmapKey, const function<void(int)> &callback) {
-        if (beatmapLevel == nullptr ||
-            beatmapKey.beatmapCharacteristic == nullptr ||
-            beatmapKey.levelId == nullptr ||
-            _beatmapDataLoader == nullptr ||
-            _beatmapLevelsModel == nullptr ||
-            _beatmapLevelsEntitlementModel == nullptr) {
+        if (!beatmapLevel ||
+            !beatmapKey.beatmapCharacteristic ||
+            !beatmapKey.levelId ||
+            !_beatmapDataLoader ||
+            !_beatmapLevelsModel ||
+            !_beatmapLevelsEntitlementModel) {
             ERROR("Unable to compute max score due to missing beatmap data");
             callback(0);
             return;
@@ -70,7 +70,7 @@ namespace ScoreSaber::Utils {
                     DelegateHelper::ContinueWith(self->_beatmapLevelsModel->LoadBeatmapLevelDataAsync(beatmapKeySafe->levelId, beatmapLevelDataVersion, CancellationToken::get_None()), std::function(gc_aware_function(
                         [self, beatmapLevelSafe, beatmapKeySafe, callback, beatmapLevelDataVersion](LoadBeatmapLevelDataResult beatmapLevelDataResult) {
                             ScoreSaber::Utils::Async::Main([self, beatmapLevelSafe, beatmapKeySafe, callback, beatmapLevelDataVersion, beatmapLevelDataResult]() {
-                                if (!self || beatmapLevelDataResult.beatmapLevelData == nullptr)
+                                if (!self || !beatmapLevelDataResult.beatmapLevelData)
                                 {
                                     ERROR("Unable to load beatmap level data for max score");
                                     callback(0);
@@ -90,7 +90,7 @@ namespace ScoreSaber::Utils {
                                     false// bool enableBeatmapDataCaching
                                 ), std::function(gc_aware_function(
                                     [self, beatmapKeySafe, callback](IReadonlyBeatmapData *beatmapData) {
-                                        if (!self || beatmapData == nullptr)
+                                        if (!self || !beatmapData)
                                         {
                                             ERROR("Unable to load beatmap data for max score");
                                             callback(0);

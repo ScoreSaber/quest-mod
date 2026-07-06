@@ -345,7 +345,7 @@ namespace ScoreSaber::Features::Players::Services
                 NotifyAuthenticationFinished(LoginStatus::Success, requestGeneration);
                 ScoreSaber::Utils::Async::Main([]() {
                     auto gameSessionService = BSML::Helpers::GetDiContainer()->TryResolve<ScoreSaber::Features::Players::Services::GameSessionService*>();
-                    if (gameSessionService != nullptr)
+                    if (gameSessionService)
                     {
                         gameSessionService->UpdatePlayerInfoThread();
                     }
@@ -417,7 +417,7 @@ namespace ScoreSaber::Features::Players::Services
     void GameSessionService::UpdatePlayerInfo()
     {
         auto panelSession = BSML::Helpers::GetDiContainer()->TryResolve<ScoreSaber::Features::Players::Services::LocalPlayerPanelSession*>();
-        if (panelSession != nullptr)
+        if (panelSession)
         {
             panelSession->Refresh([](Data::LocalPlayerPanelState state) {
                 if (state.player.has_value())

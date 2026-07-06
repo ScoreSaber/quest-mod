@@ -56,7 +56,7 @@ namespace ScoreSaber::Features::Live::Compete::UI::ViewControllers::Room::Center
 
     bool CompeteRoomViewController::ReadyForPrompt()
     {
-        return _parser != nullptr && isInViewControllerHierarchy;
+        return _parser && isInViewControllerHierarchy;
     }
 
     void CompeteRoomViewController::SetRoom(const Domain::CompeteRoom& room)
@@ -104,18 +104,22 @@ namespace ScoreSaber::Features::Live::Compete::UI::ViewControllers::Room::Center
     {
         SetText(countdownNumberText, fmt::format("{}", std::max(0, countdown.remainingSeconds)));
         SetText(countdownDetailText, CountdownDetail(countdown.remainingSeconds));
-        if (_parser && _parser->parserParams)
+        if (!_parser || !_parser->parserParams)
         {
-            _parser->parserParams->EmitEvent("show-map-start-countdown");
+            return;
         }
+
+        _parser->parserParams->EmitEvent("show-map-start-countdown");
     }
 
     void CompeteRoomViewController::HideMapStartCountdown()
     {
-        if (_parser && _parser->parserParams)
+        if (!_parser || !_parser->parserParams)
         {
-            _parser->parserParams->EmitEvent("hide-map-start-countdown");
+            return;
         }
+
+        _parser->parserParams->EmitEvent("hide-map-start-countdown");
     }
 
     void CompeteRoomViewController::ToggleReadyClicked()

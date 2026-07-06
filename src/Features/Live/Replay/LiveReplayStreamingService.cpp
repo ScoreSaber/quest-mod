@@ -21,7 +21,7 @@ namespace ScoreSaber::Features::Live::Replay
 
     void LiveReplayStreamingService::AttachLudus(Ludus::Services::LudusSessionService* ludus)
     {
-        if (_ludus != nullptr)
+        if (_ludus)
         {
             _ludus->PlayerFollowRequested.Remove(_ludusFollowToken);
             _ludus->ViewerListUpdated.Remove(_ludusViewersToken);
@@ -30,7 +30,7 @@ namespace ScoreSaber::Features::Live::Replay
         }
 
         _ludus = ludus;
-        if (_ludus != nullptr)
+        if (_ludus)
         {
             _ludusFollowToken = _ludus->PlayerFollowRequested.Add([this](int viewerCount) { PlayerFollowWasRequested(viewerCount); });
             _ludusViewersToken = _ludus->ViewerListUpdated.Add([this](const std::vector<V1::LiveRoomViewerState>& viewers) { ViewerListWasUpdated(viewers); });
@@ -41,7 +41,7 @@ namespace ScoreSaber::Features::Live::Replay
     {
         // the session service is menu-scoped on pc; the app-scoped streamer keeps
         // ticking it during gameplay
-        if (_ludus != nullptr)
+        if (_ludus)
         {
             _ludus->Tick();
         }
@@ -51,7 +51,7 @@ namespace ScoreSaber::Features::Live::Replay
             return;
         }
 
-        if (_streaming && (_ludus == nullptr || !_ludus->IsConnectedToLudus()))
+        if (_streaming && (!_ludus || !_ludus->IsConnectedToLudus()))
         {
             RestartStreamAfterConnectionLoss();
         }
@@ -104,6 +104,6 @@ namespace ScoreSaber::Features::Live::Replay
 
     bool LiveReplayStreamingService::IsWaitingForTournamentMapStart() const
     {
-        return _ludus != nullptr && _ludus->IsInTournamentRoom() && _competeGameplayState->IsWaitingForMapStartReady();
+        return _ludus && _ludus->IsInTournamentRoom() && _competeGameplayState->IsWaitingForMapStartReady();
     }
 }

@@ -30,7 +30,7 @@ namespace ScoreSaber::Features::Leaderboards
         _banner = nullptr;
         _scoreInfoButtonHandler = nullptr;
 
-        if (_avatarCancellation != nullptr)
+        if (_avatarCancellation)
         {
             _avatarCancellation->Cancel();
             _avatarCancellation->Dispose();
@@ -58,7 +58,7 @@ namespace ScoreSaber::Features::Leaderboards
 
         auto currentPanelState = _localPlayerPanelSession->CurrentState();
         auto initialPanelState = ScoreSaber::Data::LocalPlayerPanelState::Initial();
-        if (_banner != nullptr &&
+        if (_banner &&
             (!currentPanelState.isLoaded ||
              currentPanelState.player.has_value() ||
              !currentPanelState.promptErrorText.empty() ||
@@ -80,14 +80,14 @@ namespace ScoreSaber::Features::Leaderboards
 
     void LeaderboardPresentationController::ApplyState(const ScoreSaber::Data::LeaderboardScreenState& state)
     {
-        if (_loadingControl == nullptr)
+        if (!_loadingControl)
         {
             return;
         }
 
         ApplyPageControls(state);
 
-        if (_leaderboardTweeningService != nullptr)
+        if (_leaderboardTweeningService)
         {
             _leaderboardTweeningService->ClearTweensByPrefix("avatar");
         }
@@ -100,7 +100,7 @@ namespace ScoreSaber::Features::Leaderboards
             return;
         }
 
-        if (_banner != nullptr)
+        if (_banner)
         {
             _banner->DismissLoadingPrompt();
         }
@@ -110,18 +110,18 @@ namespace ScoreSaber::Features::Leaderboards
             auto& internalLeaderboard = state.leaderboard.value();
             auto& leaderboardDetails = internalLeaderboard.leaderboardMap->leaderboardInfo.leaderboard;
             SetRankedStatus(leaderboardDetails);
-            if (_tableView != nullptr)
+            if (_tableView)
             {
                 _tableView->SetScores(internalLeaderboard.leaderboardItems.getPtr(), state.playerScoreIndex);
             }
-            if (_avatarCancellation == nullptr)
+            if (!_avatarCancellation)
             {
                 ResetAvatarCancellation();
             }
             _avatarHost.LoadAvatars(internalLeaderboard, _avatarCancellation->Token);
             _loadingControl->ShowText("", false);
             _loadingControl->Hide();
-            if (_scoreInfoButtonHandler != nullptr)
+            if (_scoreInfoButtonHandler)
             {
                 _scoreInfoButtonHandler->set_scoreCollection(internalLeaderboard.leaderboardMap.value().scores);
             }
@@ -132,7 +132,7 @@ namespace ScoreSaber::Features::Leaderboards
         {
             SetRankedStatus(state.leaderboard->leaderboardMap->leaderboardInfo.leaderboard);
         }
-        else if (state.status == Data::LeaderboardScreenStatus::NoLeaderboard && _banner != nullptr)
+        else if (state.status == Data::LeaderboardScreenStatus::NoLeaderboard && _banner)
         {
             _banner->set_status(state.rankedStatus, 0);
         }
@@ -142,7 +142,7 @@ namespace ScoreSaber::Features::Leaderboards
 
     void LeaderboardPresentationController::SetRankedStatus(const ScoreSaber::Data::LeaderboardDetails& leaderboardInfo)
     {
-        if (_banner == nullptr)
+        if (!_banner)
         {
             return;
         }
@@ -176,7 +176,7 @@ namespace ScoreSaber::Features::Leaderboards
 
     void LeaderboardPresentationController::SetErrorState(const std::string& errorText, bool showRefreshButton)
     {
-        if (_loadingControl == nullptr)
+        if (!_loadingControl)
         {
             return;
         }
@@ -188,7 +188,7 @@ namespace ScoreSaber::Features::Leaderboards
     void LeaderboardPresentationController::SetUploadState(bool state, bool success, const std::string& errorMessage)
     {
         ScoreSaber::Utils::Async::Main([this, state, success, errorMessage]() {
-            if (_platformLeaderboardViewController == nullptr || _banner == nullptr)
+            if (!_platformLeaderboardViewController || !_banner)
             {
                 return;
             }
@@ -218,7 +218,7 @@ namespace ScoreSaber::Features::Leaderboards
 
     void LeaderboardPresentationController::SetPrompt(const std::string& text, int dismissTime)
     {
-        if (_banner == nullptr)
+        if (!_banner)
         {
             return;
         }
@@ -229,7 +229,7 @@ namespace ScoreSaber::Features::Leaderboards
     void LeaderboardPresentationController::ApplyLocalPlayerPanelState(ScoreSaber::Data::LocalPlayerPanelState state)
     {
         ScoreSaber::Utils::Async::Main([this, state = std::move(state)] {
-            if (_banner == nullptr)
+            if (!_banner)
             {
                 return;
             }
@@ -262,11 +262,11 @@ namespace ScoreSaber::Features::Leaderboards
 
     void LeaderboardPresentationController::ApplyPageControls(const ScoreSaber::Data::LeaderboardScreenState& state)
     {
-        if (_pageUpButton != nullptr)
+        if (_pageUpButton)
         {
             _pageUpButton->interactable = state.canPageUp;
         }
-        if (_pageDownButton != nullptr)
+        if (_pageDownButton)
         {
             _pageDownButton->interactable = state.canPageDown;
         }
@@ -274,7 +274,7 @@ namespace ScoreSaber::Features::Leaderboards
 
     void LeaderboardPresentationController::ResetAvatarCancellation()
     {
-        if (_avatarCancellation != nullptr)
+        if (_avatarCancellation)
         {
             _avatarCancellation->Cancel();
             _avatarCancellation->Dispose();

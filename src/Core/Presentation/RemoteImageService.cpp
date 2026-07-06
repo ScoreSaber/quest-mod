@@ -49,7 +49,7 @@ namespace ScoreSaber::Core::Presentation
             return;
         }
 
-        if (_coroutineStarter == nullptr)
+        if (!_coroutineStarter)
         {
             if (onFailure)
             {
@@ -112,7 +112,7 @@ namespace ScoreSaber::Core::Presentation
             www->Dispose();
             co_return;
         }
-        if (handler == nullptr || handler->texture == nullptr)
+        if (!handler || !handler->texture)
         {
             if (onFailure)
             {
@@ -191,14 +191,14 @@ namespace ScoreSaber::Core::Presentation
 
     void RemoteImageService::DestroySprite(Sprite* sprite)
     {
-        if (sprite == nullptr)
+        if (!sprite)
         {
             return;
         }
 
         Texture2D* texture = sprite->texture;
         UnityEngine::Object::Destroy(sprite);
-        if (texture != nullptr)
+        if (texture)
         {
             UnityEngine::Object::Destroy(texture);
         }

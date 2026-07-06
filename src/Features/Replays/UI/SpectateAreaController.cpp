@@ -50,7 +50,7 @@ namespace ScoreSaber::ReplaySystem::UI
             _statusTween = nullptr;
         }
 
-        if (_activeNote == nullptr) {
+        if (!_activeNote) {
             _activeNote = _gameNoteControllerPool->Spawn();
             _activeNote->enabled = false;
             _activeNote->transform->localScale = Vector3::get_zero();

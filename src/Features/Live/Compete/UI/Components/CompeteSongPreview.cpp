@@ -49,19 +49,37 @@ namespace ScoreSaber::Features::Live::Compete::UI::Components
     void CompeteSongPreview::SetSong(const std::shared_ptr<Domain::CompeteSongSelection>& song)
     {
         _song = song;
-        isEmpty = song == nullptr;
-        name = song == nullptr ? "" : song->name;
-        detail = song == nullptr ? "" : fmt::format("Mapped by {}", song->mapper);
-        difficulty = song == nullptr ? "" : fmt::format("{} / {}", song->difficulty, song->characteristic);
-        duration = song == nullptr ? "--" : song->duration;
-        bpm = song == nullptr ? "--" : song->bpm;
-        nps = song == nullptr ? "--" : song->nps;
-        notes = song == nullptr ? "--" : song->notes;
-        obstacles = song == nullptr ? "--" : song->obstacles;
-        bombs = song == nullptr ? "--" : song->bombs;
-        njs = song == nullptr ? "--" : song->njs;
-        jumpDistance = song == nullptr ? "--" : song->jumpDistance;
-        stars = song == nullptr ? "--" : song->stars;
+        if (!song)
+        {
+            isEmpty = true;
+            name = "";
+            detail = "";
+            difficulty = "";
+            duration = "--";
+            bpm = "--";
+            nps = "--";
+            notes = "--";
+            obstacles = "--";
+            bombs = "--";
+            njs = "--";
+            jumpDistance = "--";
+            stars = "--";
+            return;
+        }
+
+        isEmpty = false;
+        name = song->name;
+        detail = fmt::format("Mapped by {}", song->mapper);
+        difficulty = fmt::format("{} / {}", song->difficulty, song->characteristic);
+        duration = song->duration;
+        bpm = song->bpm;
+        nps = song->nps;
+        notes = song->notes;
+        obstacles = song->obstacles;
+        bombs = song->bombs;
+        njs = song->njs;
+        jumpDistance = song->jumpDistance;
+        stars = song->stars;
     }
 
     void CompeteSongPreview::RefreshVisuals()

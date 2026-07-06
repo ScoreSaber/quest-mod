@@ -79,7 +79,7 @@ namespace ScoreSaber::Features::Live::Ludus::Services
 
         std::string TrimToken(std::string token)
         {
-            while (!token.empty() && std::strchr(".,;:)]}", token.back()) != nullptr && token.back() != '\0')
+            while (!token.empty() && std::strchr(".,;:)]}", token.back()) && token.back() != '\0')
             {
                 token.pop_back();
             }
@@ -134,7 +134,7 @@ namespace ScoreSaber::Features::Live::Ludus::Services
 
         std::string MapLinkFailureMessage(const std::exception& ex)
         {
-            if (dynamic_cast<const std::filesystem::filesystem_error*>(&ex) != nullptr)
+            if (dynamic_cast<const std::filesystem::filesystem_error*>(&ex))
             {
                 return "Could not install the downloaded map.";
             }

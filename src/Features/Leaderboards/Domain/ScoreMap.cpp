@@ -21,7 +21,7 @@ namespace ScoreSaber::Data
         std::string GetReplayFileName(LeaderboardInfoMap& parent, const Score& score)
         {
             std::string playerId = score.leaderboardPlayerInfo.id.value_or("");
-            if (parent.beatmapLevel == nullptr || playerId.empty())
+            if (!parent.beatmapLevel || playerId.empty())
             {
                 return "";
             }
@@ -44,7 +44,7 @@ namespace ScoreSaber::Data
         modifierText = this->score.modifiers;
         accuracy = maxScore > 0 ? RoundAccuracy((static_cast<double>(this->score.baseScore) / static_cast<double>(maxScore)) * 100.0) : 0.0;
         replayFileName = GetReplayFileName(this->parent, this->score);
-        hasLocalReplay = replayStorageService != nullptr && replayStorageService->LocalReplayExists(this->parent.beatmapLevel, this->parent.beatmapKey, this->score, replayFileName);
+        hasLocalReplay = replayStorageService && replayStorageService->LocalReplayExists(this->parent.beatmapLevel, this->parent.beatmapKey, this->score, replayFileName);
     }
 
     bool ScoreMap::HasReplay() const

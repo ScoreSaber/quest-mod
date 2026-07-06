@@ -46,22 +46,22 @@ namespace ScoreSaber::ReplaySystem::Playback
     void PosePlayer::Initialize()
     {
         SetupCameras();
-        if (_saberManager != nullptr && _saberManager->leftSaber != nullptr)
+        if (_saberManager && _saberManager->leftSaber)
         {
             auto leftController = _saberManager->leftSaber->transform->GetComponentInParent<GlobalNamespace::VRController*>();
-            if (leftController != nullptr)
+            if (leftController)
                 leftController->enabled = false;
         }
-        if (_saberManager != nullptr && _saberManager->rightSaber != nullptr)
+        if (_saberManager && _saberManager->rightSaber)
         {
             auto rightController = _saberManager->rightSaber->transform->GetComponentInParent<GlobalNamespace::VRController*>();
-            if (rightController != nullptr)
+            if (rightController)
                 rightController->enabled = false;
         }
     }
     void PosePlayer::SetupCameras()
     {
-        if (_mainCamera == nullptr)
+        if (!_mainCamera)
         {
             ERROR("Cannot set up replay cameras without a main camera");
             return;
@@ -70,12 +70,12 @@ namespace ScoreSaber::ReplaySystem::Playback
         _desktopCamera = Resources::FindObjectsOfTypeAll<Camera*>()->First([](Camera* camera) {
             return camera->name == "RecorderCamera";
         });
-        if (_desktopCamera == nullptr)
+        if (!_desktopCamera)
         {
             ERROR("Cannot set up replay cameras without RecorderCamera");
             return;
         }
-        if (_settingsManager == nullptr)
+        if (!_settingsManager)
         {
             ERROR("Cannot set up replay spectator camera without settings");
             return;
@@ -103,7 +103,7 @@ namespace ScoreSaber::ReplaySystem::Playback
         // copy headset tracking to spectator camera
         auto oldTrackedPoseDriver = _mainCamera->gameObject->GetComponent<TrackedPoseDriver*>();
         auto newTrackedPoseDriver = _spectatorCamera->gameObject->AddComponent<TrackedPoseDriver*>();
-        if (oldTrackedPoseDriver != nullptr && newTrackedPoseDriver != nullptr)
+        if (oldTrackedPoseDriver && newTrackedPoseDriver)
         {
             newTrackedPoseDriver->UseRelativeTransform = oldTrackedPoseDriver->UseRelativeTransform;
             newTrackedPoseDriver->deviceType = oldTrackedPoseDriver->deviceType;
@@ -169,14 +169,14 @@ namespace ScoreSaber::ReplaySystem::Playback
         // TODO: Apply rotation offset
 
         float t2 = 4.0f == 0.0f ? 1.0f : Time::get_deltaTime() * 6.0f;
-        if (_desktopCamera != nullptr)
+        if (_desktopCamera)
         {
             _desktopCamera->transform->SetPositionAndRotation(Vector3::Lerp(_desktopCamera->transform->position, pos, t2), Quaternion::Lerp(_desktopCamera->transform->rotation, rot, t2));
         }
 
         // TODO: Move camera
 
-        if (DidUpdatePose != nullptr)
+        if (DidUpdatePose)
         {
             DidUpdatePose(activePose);
         }
@@ -198,7 +198,7 @@ namespace ScoreSaber::ReplaySystem::Playback
     }
 
     void PosePlayer::SetSpectatorOffset(Vector3 value) {
-        if (_spectatorCamera != nullptr && _spectatorCamera->transform->parent != nullptr && _settingsManager != nullptr)
+        if (_spectatorCamera && _spectatorCamera->transform->parent && _settingsManager)
         {
             _spectatorCamera->transform->parent->position = Vector3(_settingsManager->settings.room.center.x + value.x, _settingsManager->settings.room.center.y + value.y, _settingsManager->settings.room.center.z + value.z);
         }

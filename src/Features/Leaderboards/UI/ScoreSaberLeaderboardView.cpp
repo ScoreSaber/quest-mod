@@ -236,7 +236,7 @@ namespace ScoreSaber::UI::Other::ScoreSaberLeaderboardView
             leaderboardScoreInfoButtonHandler->scoreInfoModal->playerProfileModal = playerProfileModal;
 
             auto presentationController = GetLeaderboardPresentationController();
-            if (presentationController != nullptr)
+            if (presentationController)
             {
                 presentationController->Reset();
                 presentationController->BindControls(self, ScoreSaberBanner.ptr(), leaderboardScoreInfoButtonHandler.ptr(), self->_leaderboardTableView, self->_loadingControl, _pageUpButton.ptr(), _pageDownButton.ptr());
@@ -269,7 +269,7 @@ namespace ScoreSaber::UI::Other::ScoreSaberLeaderboardView
                 loadingIndicatorLayout->preferredHeight = 3.75f;
                 loadingIndicator->SetActive(false);
 
-                if (presentationController != nullptr)
+                if (presentationController)
                 {
                     presentationController->AddAvatar(ProfilePictureView(image, loadingIndicator));
                 }
@@ -387,7 +387,7 @@ namespace ScoreSaber::UI::Other::ScoreSaberLeaderboardView
         (void)maxScore;
 
         auto presentationController = GetLeaderboardPresentationController();
-        if (presentationController == nullptr)
+        if (!presentationController)
         {
             return;
         }
@@ -401,7 +401,7 @@ namespace ScoreSaber::UI::Other::ScoreSaberLeaderboardView
                             int refreshId)
     {
         auto scoreSubmissionController = BSML::Helpers::GetDiContainer()->TryResolve<ScoreSaber::Features::ScoreSubmission::ScoreSubmissionController*>();
-        if (scoreSubmissionController != nullptr && scoreSubmissionController->IsUploading())
+        if (scoreSubmissionController && scoreSubmissionController->IsUploading())
         {
             return;
         }
@@ -413,7 +413,7 @@ namespace ScoreSaber::UI::Other::ScoreSaberLeaderboardView
 
         auto session = GetLeaderboardSession();
         auto loader = GetLeaderboardLoader();
-        if (session == nullptr || loader == nullptr)
+        if (!session || !loader)
         {
             return;
         }
@@ -466,7 +466,7 @@ namespace ScoreSaber::UI::Other::ScoreSaberLeaderboardView
     void SetErrorState(LoadingControl* loadingControl, std::string errorText, bool showRefreshButton)
     {
         auto presentationController = GetLeaderboardPresentationController();
-        if (presentationController == nullptr)
+        if (!presentationController)
         {
             return;
         }
@@ -477,29 +477,33 @@ namespace ScoreSaber::UI::Other::ScoreSaberLeaderboardView
     
     void RefreshLeaderboard()
     {
-        if (_activated)
+        if (!_activated)
         {
-            _platformLeaderboardViewController->Refresh(true, true);
+            return;
         }
+
+        _platformLeaderboardViewController->Refresh(true, true);
     }
 
     void ChangeScope(PlatformLeaderboardsModel::ScoresScope scope, bool filterAroundCountry)
     {
-        if (_activated)
+        if (!_activated)
         {
-            if (auto interactionController = GetLeaderboardInteractionController())
-            {
-                interactionController->SelectScope(scope, filterAroundCountry);
-            }
-            _platformLeaderboardViewController->Refresh(true, true);
-            CheckPage();
+            return;
         }
+
+        if (auto interactionController = GetLeaderboardInteractionController())
+        {
+            interactionController->SelectScope(scope, filterAroundCountry);
+        }
+        _platformLeaderboardViewController->Refresh(true, true);
+        CheckPage();
     }
 
     void CheckPage()
     {
         auto interactionController = GetLeaderboardInteractionController();
-        if (interactionController != nullptr && interactionController->CanPageUp())
+        if (interactionController && interactionController->CanPageUp())
         {
             _pageUpButton->interactable = true;
         }
@@ -512,7 +516,7 @@ namespace ScoreSaber::UI::Other::ScoreSaberLeaderboardView
     void DirectionalButtonClicked(PageDirection direction)
     {
         auto interactionController = GetLeaderboardInteractionController();
-        if (interactionController == nullptr)
+        if (!interactionController)
         {
             return;
         }

@@ -26,7 +26,7 @@ namespace ScoreSaber::Features::Live::Transport
 
     CurlWebSocketConnection::~CurlWebSocketConnection()
     {
-        if (_curl != nullptr)
+        if (_curl)
         {
             curl_easy_cleanup(static_cast<CURL*>(_curl));
         }
@@ -62,7 +62,7 @@ namespace ScoreSaber::Features::Live::Transport
         }
 
         auto* curl = curl_easy_init();
-        if (curl == nullptr)
+        if (!curl)
         {
             error = "curl_easy_init failed";
             return false;

@@ -91,7 +91,7 @@ namespace ScoreSaber::Core::Presentation
         }
 
         auto sourceMaterial = bundle->LoadAsset<UnityEngine::Material*>(FurryMaterialName);
-        if (sourceMaterial != nullptr)
+        if (sourceMaterial)
         {
             _furryFontMaterial = UnityEngine::Material::New_ctor(sourceMaterial);
             if (auto defaultFontMaterial = DefaultFontMaterial())

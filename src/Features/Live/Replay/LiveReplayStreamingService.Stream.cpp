@@ -19,7 +19,7 @@ namespace ScoreSaber::Features::Live::Replay
         }
 
         _recording = false;
-        if (!_streaming || _ludus == nullptr)
+        if (!_streaming || !_ludus)
         {
             TrySendIdlePresence();
             ResetStream();
@@ -60,7 +60,7 @@ namespace ScoreSaber::Features::Live::Replay
     {
         _playerFollowRequested = false;
         _followViewerCount = 0;
-        if (_ludus == nullptr || _ludus->IsInTournamentRoom())
+        if (!_ludus || _ludus->IsInTournamentRoom())
         {
             return;
         }
@@ -113,7 +113,7 @@ namespace ScoreSaber::Features::Live::Replay
 
     void LiveReplayStreamingService::TryStartStreaming()
     {
-        if (_streaming || !_recording || _ludus == nullptr || !_ludus->IsConnectedToLudus())
+        if (_streaming || !_recording || !_ludus || !_ludus->IsConnectedToLudus())
         {
             return;
         }
@@ -168,7 +168,7 @@ namespace ScoreSaber::Features::Live::Replay
 
     void LiveReplayStreamingService::TrySendPlayingPresence()
     {
-        if (_playingPresenceSent || !_recording || _ludus == nullptr || !_ludus->IsConnectedToLudus())
+        if (_playingPresenceSent || !_recording || !_ludus || !_ludus->IsConnectedToLudus())
         {
             return;
         }
@@ -195,7 +195,7 @@ namespace ScoreSaber::Features::Live::Replay
 
     void LiveReplayStreamingService::TrySendIdlePresence()
     {
-        if (!_playingPresenceSent || _ludus == nullptr)
+        if (!_playingPresenceSent || !_ludus)
         {
             return;
         }
@@ -227,7 +227,7 @@ namespace ScoreSaber::Features::Live::Replay
 
     void LiveReplayStreamingService::PublishPauseState(float songTime)
     {
-        if (!_recording || !_streaming || _ludus == nullptr)
+        if (!_recording || !_streaming || !_ludus)
         {
             return;
         }
@@ -274,7 +274,7 @@ namespace ScoreSaber::Features::Live::Replay
             return true;
         }
 
-        if (_ludus == nullptr || !_ludus->IsConnectedToLudus() || _streamId.empty())
+        if (!_ludus || !_ludus->IsConnectedToLudus() || _streamId.empty())
         {
             return true;
         }

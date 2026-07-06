@@ -94,7 +94,7 @@ namespace ScoreSaber::ReplaySystem::Playback
         _scoreController->_modifiedScore = newModifiedScore;
         _scoreController->_immediateMaxPossibleModifiedScore = GlobalNamespace::ScoreModel::GetModifiedScoreForGameplayModifiersScoreMultiplier(immediate, multiplier);
 
-        if (_scoreController->scoreDidChangeEvent != nullptr) {
+        if (_scoreController->scoreDidChangeEvent) {
             _scoreController->scoreDidChangeEvent->Invoke(newScore, newModifiedScore);
         }
 

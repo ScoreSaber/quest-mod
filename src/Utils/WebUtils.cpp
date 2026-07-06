@@ -594,7 +594,7 @@ namespace WebUtils
     std::tuple<long, std::string> DownloadFileSync(std::string url, const std::string& filePath, long timeout, long stallSeconds)
     {
         FILE* file = fopen(filePath.c_str(), "wb");
-        if (file == nullptr)
+        if (!file)
         {
             return std::make_tuple(0L, std::string("failed to open download target file"));
         }
@@ -694,7 +694,7 @@ namespace WebUtils
         if (www->result == UnityEngine::Networking::UnityWebRequest::Result::ProtocolError ||
             www->result == UnityEngine::Networking::UnityWebRequest::Result::ConnectionError ||
             !System::String::IsNullOrEmpty(www->error) ||
-            www->downloadHandler == nullptr)
+            !www->downloadHandler)
         {
             INFO("Failed to download gif");
             www->Dispose();
@@ -709,7 +709,7 @@ namespace WebUtils
         {
             co_yield nullptr;
             auto texture = gif.get_frame(0);
-            if (texture == nullptr)
+            if (!texture)
             {
                 INFO("Failed to read gif frame");
                 www->Dispose();

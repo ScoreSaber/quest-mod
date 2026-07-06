@@ -30,7 +30,7 @@ namespace ScoreSaber::ReplaySystem::UI::Components
         {
             return;
         }
-        if (_handleMoveCallback != nullptr)
+        if (_handleMoveCallback)
         {
             _handleMoveCallback(this, eventData->position, eventData->pressEventCamera);
         }

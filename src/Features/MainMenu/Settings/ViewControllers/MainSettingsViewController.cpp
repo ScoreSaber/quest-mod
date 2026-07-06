@@ -181,7 +181,7 @@ namespace ScoreSaber::UI::ViewControllers {
 
     ScoreSaber::Core::Configuration::SettingsService* MainSettingsViewController::GetSettingsService()
     {
-        if (_settingsService == nullptr)
+        if (!_settingsService)
         {
             _settingsService = BSML::Helpers::GetDiContainer()->Resolve<ScoreSaber::Core::Configuration::SettingsService*>();
         }

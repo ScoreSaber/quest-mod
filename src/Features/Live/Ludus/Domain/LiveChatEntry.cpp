@@ -14,7 +14,7 @@ namespace ScoreSaber::Features::Live::Ludus::Domain
 
         time_t seconds = static_cast<time_t>(createdAtUnixMs / 1000);
         tm local{};
-        if (localtime_r(&seconds, &local) == nullptr)
+        if (!localtime_r(&seconds, &local))
         {
             return "--:--";
         }

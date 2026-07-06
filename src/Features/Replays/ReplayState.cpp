@@ -29,7 +29,7 @@ namespace ScoreSaber::ReplaySystem
     {
         loadedReplayFile = std::move(replay);
         isLegacyReplay = false;
-        isPlaybackEnabled = loadedReplayFile != nullptr;
+        isPlaybackEnabled = static_cast<bool>(loadedReplayFile);
     }
 
     void ReplayState::EndPlayback()

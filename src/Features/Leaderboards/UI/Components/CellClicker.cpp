@@ -52,7 +52,7 @@ namespace ScoreSaber::CustomTypes::Components {
     void CellClicker::OnPointerClick(PointerEventData* data) {
         PlayButtonClickSound();
 
-        if (onClick != nullptr) {
+        if (onClick) {
             onClick(index);
         }
     }

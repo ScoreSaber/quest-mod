@@ -11,7 +11,7 @@ namespace ScoreSaber::ReplaySystem::Playback::ReplayNoteMissEventGuard
 {
     void Allow(GlobalNamespace::NoteController* noteController)
     {
-        if (noteController != nullptr)
+        if (noteController)
         {
             allowedReplayMisses.insert(noteController);
         }
@@ -19,7 +19,7 @@ namespace ScoreSaber::ReplaySystem::Playback::ReplayNoteMissEventGuard
 
     void Clear(GlobalNamespace::NoteController* noteController)
     {
-        if (noteController != nullptr)
+        if (noteController)
         {
             allowedReplayMisses.erase(noteController);
         }
@@ -27,6 +27,6 @@ namespace ScoreSaber::ReplaySystem::Playback::ReplayNoteMissEventGuard
 
     bool IsAllowed(GlobalNamespace::NoteController* noteController)
     {
-        return noteController != nullptr && allowedReplayMisses.contains(noteController);
+        return noteController && allowedReplayMisses.contains(noteController);
     }
 }

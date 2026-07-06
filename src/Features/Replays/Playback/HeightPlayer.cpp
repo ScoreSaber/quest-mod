@@ -42,7 +42,7 @@ namespace ScoreSaber::ReplaySystem::Playback
             _nextIndex++;
         }
         if (newHeight.has_value()) {
-            if (_playerHeightDetector->playerHeightDidChangeEvent != nullptr) {
+            if (_playerHeightDetector->playerHeightDidChangeEvent) {
                 _playerHeightDetector->playerHeightDidChangeEvent->Invoke(newHeight.value());
             }
         }
@@ -54,7 +54,7 @@ namespace ScoreSaber::ReplaySystem::Playback
             return heightEvent.Time;
         });
         if (_nextIndex > 0) {
-            if( _playerHeightDetector->playerHeightDidChangeEvent != nullptr) {
+            if( _playerHeightDetector->playerHeightDidChangeEvent) {
                 _playerHeightDetector->playerHeightDidChangeEvent->Invoke(_sortedHeightEvents[_nextIndex - 1].Height);
             }
         }

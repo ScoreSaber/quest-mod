@@ -48,7 +48,7 @@ namespace ScoreSaber::ReplaySystem::Playback
         counter->____multiplier = multiplier;
         counter->____multiplierIncreaseMaxProgress = multiplier * 2;
         counter->____multiplierIncreaseProgress = (int)(progress * (multiplier * 2));
-        if (_scoreController->multiplierDidChangeEvent != nullptr)
+        if (_scoreController->multiplierDidChangeEvent)
         {
             _scoreController->multiplierDidChangeEvent->Invoke(multiplier, progress);
         }

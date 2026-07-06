@@ -37,24 +37,20 @@ namespace StringUtils
         {
             return "ost_" + thing;
         }
-        else
-        {
-            levelId = levelId->Replace("custom_level_", std::string());
-            return levelId;
-        }
+
+        levelId = levelId->Replace("custom_level_", std::string());
+        return levelId;
     }
 
     std::string GetEnv(const std::string& var)
     {
         const char* val = std::getenv(var.c_str());
-        if (val == nullptr)
+        if (!val)
         { // invalid to assign nullptr to std::string
             return "";
         }
-        else
-        {
-            return val;
-        }
+
+        return val;
     }
 
     std::string ReplaceInvalidChars(std::string fileName)
@@ -97,22 +93,16 @@ namespace StringUtils
             {
                 return s;
             }
-            else
-            {
-                return s + u" - " + Colorize(u"[" + Paper::StringConvert::from_utf8(modifiers) + u"]", "#464f55");
-            }
+
+            return s + u" - " + Colorize(u"[" + Paper::StringConvert::from_utf8(modifiers) + u"]", "#464f55");
         }
-        else
+
+        if (modifiers.compare("") == 0)
         {
-            if (modifiers.compare("") == 0)
-            {
-                return u"";
-            }
-            else
-            {
-                return u" - " + Colorize(u"[" + Paper::StringConvert::from_utf8(modifiers) + u"]", "#464f55");
-            }
+            return u"";
         }
+
+        return u" - " + Colorize(u"[" + Paper::StringConvert::from_utf8(modifiers) + u"]", "#464f55");
     }
 
     std::u16string FormatPP(const ::ScoreSaber::Data::Score& score)
@@ -131,22 +121,16 @@ namespace StringUtils
             {
                 return s;
             }
-            else
-            {
-                return s + u" - " + Colorize(u"[" + Paper::StringConvert::from_utf8(modifiers) + u"]", "#464f55");
-            }
+
+            return s + u" - " + Colorize(u"[" + Paper::StringConvert::from_utf8(modifiers) + u"]", "#464f55");
         }
-        else
+
+        if (modifiers.compare("") == 0)
         {
-            if (modifiers.compare("") == 0)
-            {
-                return u"";
-            }
-            else
-            {
-                return u" - " + Colorize(u"[" + Paper::StringConvert::from_utf8(modifiers) + u"]", "#464f55");
-            }
+            return u"";
         }
+
+        return u" - " + Colorize(u"[" + Paper::StringConvert::from_utf8(modifiers) + u"]", "#464f55");
     }
 
     std::string FormatPP(std::string s,
@@ -167,22 +151,16 @@ namespace StringUtils
             {
                 return s;
             }
-            else
-            {
-                return s + string(" - ") + Colorize("[" + modifiers + "]", "#464f55");
-            }
+
+            return s + string(" - ") + Colorize("[" + modifiers + "]", "#464f55");
         }
-        else
+
+        if (modifiers.compare("") == 0)
         {
-            if (modifiers.compare("") == 0)
-            {
-                return "";
-            }
-            else
-            {
-                return " - " + Colorize("[" + modifiers + "]", "#464f55");
-            }
+            return "";
         }
+
+        return " - " + Colorize("[" + modifiers + "]", "#464f55");
     }
 
     std::string Colorize(std::string s, std::string color)
@@ -207,27 +185,22 @@ namespace StringUtils
 
     std::string Truncate(std::string str, size_t width, bool show_ellipsis = true)
     {
-        if (str.length() > width)
+        if (str.length() <= width)
         {
-            if (show_ellipsis)
-            {
-                return str.substr(0, width) + "...";
-            }
-            else
-            {
-                return str.substr(0, width);
-            }
+            return str;
         }
-        return str;
+
+        if (show_ellipsis)
+        {
+            return str.substr(0, width) + "...";
+        }
+
+        return str.substr(0, width);
     }
 
     bool Contains(std::string haystack, std::string needle)
     {
-        if (haystack.find(needle) != std::string::npos)
-        {
-            return true;
-        }
-        return false;
+        return haystack.find(needle) != std::string::npos;
     }
 
     std::vector<std::string> split(const std::string& s, char delim)

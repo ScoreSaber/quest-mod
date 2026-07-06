@@ -93,13 +93,13 @@ namespace ScoreSaber::Features::ScoreSubmission
         bool IsPracticeViewActive()
         {
             auto practiceViewController = UnityEngine::Resources::FindObjectsOfTypeAll<PracticeViewController*>()->FirstOrDefault();
-            return practiceViewController != nullptr && practiceViewController->isInViewControllerHierarchy;
+            return practiceViewController && practiceViewController->isInViewControllerHierarchy;
         }
 
         float GetCurrentSongTime()
         {
             auto audioTimeSyncController = UnityEngine::Resources::FindObjectsOfTypeAll<AudioTimeSyncController*>()->FirstOrDefault();
-            return audioTimeSyncController != nullptr ? audioTimeSyncController->songTime : 0.0f;
+            return audioTimeSyncController ? audioTimeSyncController->songTime : 0.0f;
         }
 
         std::string ToLower(std::string value)
@@ -274,12 +274,12 @@ namespace ScoreSaber::Features::ScoreSubmission
 
     void ScoreSubmissionController::HandleStandardLevelFinished(StandardLevelScenesTransitionSetupDataSO* transition, LevelCompletionResults* levelCompletionResults)
     {
-        if (transition == nullptr || levelCompletionResults == nullptr)
+        if (!transition || !levelCompletionResults)
         {
             return;
         }
 
-        HandleLevelFinished(transition->gameMode, transition->beatmapLevel, transition->beatmapKey, levelCompletionResults, transition->practiceSettings != nullptr, GetCurrentSongTime());
+        HandleLevelFinished(transition->gameMode, transition->beatmapLevel, transition->beatmapKey, levelCompletionResults, transition->practiceSettings, GetCurrentSongTime());
     }
 
     void ScoreSubmissionController::HandleLevelFinished(StringW gameMode,
@@ -289,7 +289,7 @@ namespace ScoreSaber::Features::ScoreSubmission
                                                         bool practicing,
                                                         float playOutcomeTime)
     {
-        if (beatmapLevel == nullptr || beatmapKey.beatmapCharacteristic == nullptr || levelCompletionResults == nullptr)
+        if (!beatmapLevel || !beatmapKey.beatmapCharacteristic || !levelCompletionResults)
         {
             ERROR("Ignoring score submission with missing beatmap data");
             return;
@@ -346,31 +346,33 @@ namespace ScoreSaber::Features::ScoreSubmission
                     leaderboardStatusControllerSafe->ApplySubmissionStatus(ScoreSubmissionStatus::FromResult(result));
                 }
 
-                if (visibleUpload)
+                if (!visibleUpload)
                 {
-                    self->_visibleUploadCount--;
-                    if (self->_visibleUploadCount <= 0)
-                    {
-                        self->_visibleUploadCount = 0;
-                        self->_isUploading = false;
-                    }
+                    return;
+                }
+
+                self->_visibleUploadCount--;
+                if (self->_visibleUploadCount <= 0)
+                {
+                    self->_visibleUploadCount = 0;
+                    self->_isUploading = false;
                 }
             });
     }
 
     void ScoreSubmissionController::HandleMultiplayerLevelFinished(MultiplayerLevelScenesTransitionSetupDataSO* transition, MultiplayerResultsData* multiplayerResultsData)
     {
-        if (transition == nullptr || transition->beatmapLevel == nullptr)
+        if (!transition || !transition->beatmapLevel)
         {
             return;
         }
-        if (multiplayerResultsData == nullptr || multiplayerResultsData->localPlayerResultData == nullptr || multiplayerResultsData->localPlayerResultData->multiplayerLevelCompletionResults == nullptr)
+        if (!multiplayerResultsData || !multiplayerResultsData->localPlayerResultData || !multiplayerResultsData->localPlayerResultData->multiplayerLevelCompletionResults)
         {
             return;
         }
 
         MultiplayerLevelCompletionResults* multiplayerResults = multiplayerResultsData->localPlayerResultData->multiplayerLevelCompletionResults;
-        if (multiplayerResults->levelCompletionResults == nullptr)
+        if (!multiplayerResults->levelCompletionResults)
         {
             return;
         }

@@ -65,7 +65,7 @@ namespace ScoreSaber::Features::Leaderboards::Services
             if (!internalLeaderboard.leaderboard.has_value())
             {
                 std::string errorText = "No scores on this leaderboard, be the first! 0x1";
-                if (internalLeaderboard.leaderboardItems->Count > 0 && internalLeaderboard.leaderboardItems->get_Item(0) != nullptr)
+                if (internalLeaderboard.leaderboardItems->Count > 0 && internalLeaderboard.leaderboardItems->get_Item(0))
                 {
                     errorText = std::string(internalLeaderboard.leaderboardItems->get_Item(0)->playerName);
                 }

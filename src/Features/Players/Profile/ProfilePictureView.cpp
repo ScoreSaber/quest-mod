@@ -23,7 +23,7 @@ namespace ScoreSaber::UI::Other {
     ScoreSaber::Features::Leaderboards::Services::LeaderboardTweeningService* leaderboardTweeningService = nullptr;
 
     void FadeInAvatar(HMUI::ImageView* profileImage, int pos) {
-        if (leaderboardTweeningService != nullptr) {
+        if (leaderboardTweeningService) {
             leaderboardTweeningService->CreateImageViewFade("avatar " + std::to_string(pos), 0.0f, 1.0f, 0.5f, profileImage);
         }
     }
@@ -32,7 +32,7 @@ namespace ScoreSaber::UI::Other {
         initializedGlobals = false;
         nullSprite = nullptr;
         mat_UINoGlowRoundEdge = nullptr;
-        if (uiMaterials != nullptr)
+        if (uiMaterials)
         {
             uiMaterials->Reset();
         }
@@ -64,7 +64,7 @@ namespace ScoreSaber::UI::Other {
             return;
         }
 
-        if (cancellationToken.IsCancellationRequested || remoteImageService == nullptr) {
+        if (cancellationToken.IsCancellationRequested || !remoteImageService) {
             ClearSprite();
             return;
         }

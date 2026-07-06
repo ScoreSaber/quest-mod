@@ -437,7 +437,7 @@ namespace ScoreSaber::Features::Live::Ludus::Services
         bool keepTournamentRoom;
         {
             std::lock_guard lock(_stateLock);
-            keepTournamentRoom = _roomContext == V1::LudusRoomContextType::Tournament || _tournamentRoom != nullptr || _pendingTournamentRoom != nullptr;
+            keepTournamentRoom = _roomContext == V1::LudusRoomContextType::Tournament || _tournamentRoom || _pendingTournamentRoom;
         }
         if (keepTournamentRoom)
         {

@@ -79,7 +79,7 @@ namespace ScoreSaber::ReplaySystem::Playback
         _gameEnergyCounter->noFail = noFail;
 
         PrepareEnergyUIPanel();
-        if (_gameEnergyCounter->gameEnergyDidChangeEvent != nullptr)
+        if (_gameEnergyCounter->gameEnergyDidChangeEvent)
         {
             _gameEnergyCounter->gameEnergyDidChangeEvent->Invoke(energy);
         }
@@ -94,7 +94,7 @@ namespace ScoreSaber::ReplaySystem::Playback
 
     void EnergyPlayer::PrepareEnergyUIPanel()
     {
-        if (_gameEnergyUIPanel == nullptr || _playerDataModel->playerData->playerSpecificSettings->noTextsAndHuds)
+        if (!_gameEnergyUIPanel || _playerDataModel->playerData->playerSpecificSettings->noTextsAndHuds)
         {
             return;
         }
@@ -105,13 +105,13 @@ namespace ScoreSaber::ReplaySystem::Playback
 
     void EnergyPlayer::UpdateEnergyUIPanel(float energy)
     {
-        if (_gameEnergyUIPanel == nullptr || _playerDataModel->playerData->playerSpecificSettings->noTextsAndHuds)
+        if (!_gameEnergyUIPanel || _playerDataModel->playerData->playerSpecificSettings->noTextsAndHuds)
         {
             return;
         }
 
         auto director = _gameEnergyUIPanel->_playableDirector;
-        if (director != nullptr)
+        if (director)
         {
             auto directorGameObject = director->get_gameObject();
             bool directorHasOwnObject = directorGameObject != _gameEnergyUIPanel->get_gameObject();
@@ -142,7 +142,7 @@ namespace ScoreSaber::ReplaySystem::Playback
 
     void EnergyPlayer::EnsureEnergyUIPanelReady()
     {
-        if (_gameEnergyCounter->energyType != GameplayModifiers::EnergyType::Battery || _gameEnergyUIPanel->_batteryLifeSegments != nullptr)
+        if (_gameEnergyCounter->energyType != GameplayModifiers::EnergyType::Battery || _gameEnergyUIPanel->_batteryLifeSegments)
         {
             return;
         }
@@ -155,7 +155,7 @@ namespace ScoreSaber::ReplaySystem::Playback
         if (energy >= Mathf::getStaticF_Epsilon())
         {
             auto laserCloud = _gameEnergyUIPanel->get_transform()->Find(LaserCloudName);
-            if (laserCloud != nullptr)
+            if (laserCloud)
             {
                 laserCloud->get_gameObject()->SetActive(false);
             }
@@ -168,7 +168,7 @@ namespace ScoreSaber::ReplaySystem::Playback
         }
 
         auto energyBar = _gameEnergyUIPanel->_energyBar;
-        if (energyBar == nullptr)
+        if (!energyBar)
         {
             return;
         }
@@ -181,13 +181,13 @@ namespace ScoreSaber::ReplaySystem::Playback
     void EnergyPlayer::UpdateBatteryEnergyIcons()
     {
         auto energyBar = _gameEnergyUIPanel->_energyBar;
-        if (energyBar != nullptr)
+        if (energyBar)
         {
             energyBar->get_gameObject()->SetActive(false);
         }
 
         auto batteryLifeSegments = _gameEnergyUIPanel->_batteryLifeSegments;
-        if (batteryLifeSegments == nullptr)
+        if (!batteryLifeSegments)
         {
             return;
         }
@@ -196,7 +196,7 @@ namespace ScoreSaber::ReplaySystem::Playback
         for (int i = 0; i < batteryLifeSegments->Count; i++)
         {
             auto segment = batteryLifeSegments->get_Item(i);
-            if (segment != nullptr)
+            if (segment)
             {
                 segment->set_enabled(i < batteryEnergy);
             }
@@ -210,7 +210,7 @@ namespace ScoreSaber::ReplaySystem::Playback
         CaptureInitialPosition(_gameEnergyUIPanel->_energyBar);
 
         auto batteryLifeSegments = _gameEnergyUIPanel->_batteryLifeSegments;
-        if (batteryLifeSegments == nullptr)
+        if (!batteryLifeSegments)
         {
             return;
         }
@@ -223,7 +223,7 @@ namespace ScoreSaber::ReplaySystem::Playback
 
     void EnergyPlayer::CaptureInitialPosition(UnityEngine::UI::Image* image)
     {
-        if (image == nullptr)
+        if (!image)
         {
             return;
         }
@@ -244,7 +244,7 @@ namespace ScoreSaber::ReplaySystem::Playback
     {
         for (auto& [rectTransform, initialPosition] : _initialEnergyIconPositions)
         {
-            if (rectTransform != nullptr)
+            if (rectTransform)
             {
                 rectTransform->anchoredPosition3D = initialPosition;
             }
@@ -276,14 +276,14 @@ namespace ScoreSaber::ReplaySystem::Playback
             _energyBarIconsResolved = true;
         }
 
-        if (_energyIconFull != nullptr)
+        if (_energyIconFull)
         {
             _energyIconFull->localPosition = Vector3(EnergyIconPositionX, 0.0f, _energyIconFull->localPosition.z);
             auto image = _energyIconFull->GetComponent<HMUI::ImageView*>();
             image->color = Color(image->color.r, image->color.g, image->color.b, EnergyIconTransparentAlpha);
         }
 
-        if (_energyIconEmpty != nullptr)
+        if (_energyIconEmpty)
         {
             _energyIconEmpty->localPosition = Vector3(-EnergyIconPositionX, 0.0f, _energyIconEmpty->localPosition.z);
             auto image = _energyIconEmpty->GetComponent<HMUI::ImageView*>();

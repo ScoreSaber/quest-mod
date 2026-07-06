@@ -180,7 +180,7 @@ namespace ScoreSaber::ReplaySystem::Playback::CutSoundEffectBuffer
 
     bool Enqueue(NoteController* noteController)
     {
-        if (noteController == nullptr)
+        if (!noteController)
         {
             return false;
         }
@@ -277,7 +277,7 @@ namespace ScoreSaber::ReplaySystem::Playback::CutSoundEffectBuffer
         {
             auto noteController = PopEffect();
             auto manager = Manager();
-            if (manager != nullptr && noteController.isAlive())
+            if (manager && noteController.isAlive())
             {
                 SetFlushing(true);
                 Hook_NoteCutSoundEffectManager_HandleNoteWasSpawned::NoteCutSoundEffectManager_HandleNoteWasSpawned(manager, noteController.ptr());
@@ -396,11 +396,11 @@ MAKE_AUTO_HOOK_MATCH(ScoreController_LateUpdate, &ScoreController::LateUpdate, v
         return;
     }
 
-    if (self == nullptr || self->_sortedNoteTimesWithoutScoringElements == nullptr ||
-        self->_sortedScoringElementsWithoutMultiplier == nullptr || self->_scoringElementsWithMultiplier == nullptr ||
-        self->_scoringElementsToRemove == nullptr || self->_audioTimeSyncController == nullptr ||
-        self->_scoreMultiplierCounter == nullptr || self->_maxScoreMultiplierCounter == nullptr ||
-        self->_gameplayModifiersModel == nullptr || self->_gameEnergyCounter == nullptr)
+    if (!self || !self->_sortedNoteTimesWithoutScoringElements ||
+        !self->_sortedScoringElementsWithoutMultiplier || !self->_scoringElementsWithMultiplier ||
+        !self->_scoringElementsToRemove || !self->_audioTimeSyncController ||
+        !self->_scoreMultiplierCounter || !self->_maxScoreMultiplierCounter ||
+        !self->_gameplayModifiersModel || !self->_gameEnergyCounter)
     {
         return;
     }
@@ -413,7 +413,7 @@ MAKE_AUTO_HOOK_MATCH(ScoreController_LateUpdate, &ScoreController::LateUpdate, v
     for (int i = 0; i < self->_sortedScoringElementsWithoutMultiplier->Count; i++)
     {
         auto scoringElement = self->_sortedScoringElementsWithoutMultiplier->get_Item(i);
-        if (scoringElement == nullptr)
+        if (!scoringElement)
         {
             num3++;
             continue;
@@ -435,7 +435,7 @@ MAKE_AUTO_HOOK_MATCH(ScoreController_LateUpdate, &ScoreController::LateUpdate, v
     self->_sortedScoringElementsWithoutMultiplier->RemoveRange(0, num3);
     if (flag)
     {
-        if (self->multiplierDidChangeEvent != nullptr)
+        if (self->multiplierDidChangeEvent)
         {
             self->multiplierDidChangeEvent->Invoke(self->_scoreMultiplierCounter->multiplier, self->_scoreMultiplierCounter->normalizedProgress);
         }
@@ -445,7 +445,7 @@ MAKE_AUTO_HOOK_MATCH(ScoreController_LateUpdate, &ScoreController::LateUpdate, v
     for (int j = 0; j < self->_scoringElementsWithMultiplier->Count; j++)
     {
         auto scoringElement2 = self->_scoringElementsWithMultiplier->get_Item(j);
-        if (scoringElement2 == nullptr)
+        if (!scoringElement2)
         {
             self->_scoringElementsToRemove->Add(scoringElement2);
             continue;
@@ -460,12 +460,12 @@ MAKE_AUTO_HOOK_MATCH(ScoreController_LateUpdate, &ScoreController::LateUpdate, v
                 // self->immediateMaxPossibleMultipliedScore += scoringElement2->maxPossibleCutScore * scoringElement2->maxMultiplier;
             }
             self->_scoringElementsToRemove->Add(scoringElement2);
-            bool canNotifyFinished = scoringElement2->noteData != nullptr;
+            bool canNotifyFinished = scoringElement2->noteData;
             if (auto goodCut = il2cpp_utils::try_cast<GoodCutScoringElement>(scoringElement2).value_or(nullptr))
             {
-                canNotifyFinished = scoringElement2->noteData != nullptr &&
-                                    goodCut->_cutScoreBuffer != nullptr &&
-                                    goodCut->_cutScoreBuffer->noteCutInfo.noteData != nullptr;
+                canNotifyFinished = scoringElement2->noteData &&
+                                    goodCut->_cutScoreBuffer &&
+                                    goodCut->_cutScoreBuffer->noteCutInfo.noteData;
             }
 
             if (canNotifyFinished && self->scoringForNoteFinishedEvent)
@@ -477,7 +477,7 @@ MAKE_AUTO_HOOK_MATCH(ScoreController_LateUpdate, &ScoreController::LateUpdate, v
     for (int k = 0; k < self->_scoringElementsToRemove->Count; k++)
     {
         auto scoringElement3 = self->_scoringElementsToRemove->get_Item(k);
-        if (scoringElement3 != nullptr)
+        if (scoringElement3)
         {
             self->DespawnScoringElement(scoringElement3);
         }
@@ -494,7 +494,7 @@ MAKE_AUTO_HOOK_MATCH(ScoreController_LateUpdate, &ScoreController::LateUpdate, v
     {
         self->_modifiedScore = ScoreModel::GetModifiedScoreForGameplayModifiersScoreMultiplier(self->multipliedScore, totalMultiplier);
         self->_immediateMaxPossibleModifiedScore = ScoreModel::GetModifiedScoreForGameplayModifiersScoreMultiplier(self->immediateMaxPossibleMultipliedScore, totalMultiplier);
-        if (self->scoreDidChangeEvent != nullptr)
+        if (self->scoreDidChangeEvent)
         {
             self->scoreDidChangeEvent->Invoke(self->multipliedScore, self->modifiedScore);
         }
@@ -524,7 +524,7 @@ MAKE_AUTO_HOOK_MATCH(VariableMovementDataProvider_Init, &VariableMovementDataPro
     if (ScoreSaber::ReplaySystem::ReplayStateRegistry::IsPlaybackEnabled() && Settings::useRecordedPlayerSettings)
     {
         auto loadedReplayFile = ScoreSaber::ReplaySystem::ReplayStateRegistry::Current.loadedReplayFile;
-        if (loadedReplayFile != nullptr && loadedReplayFile->metadata->HasPlaySettingsExtension &&
+        if (loadedReplayFile && loadedReplayFile->metadata->HasPlaySettingsExtension &&
             loadedReplayFile->metadata->JumpDistance > 0.0f && noteJumpMovementSpeed > 0.0f)
         {
             noteJumpValueType = BeatmapObjectSpawnMovementData::NoteJumpValueType::JumpDuration;

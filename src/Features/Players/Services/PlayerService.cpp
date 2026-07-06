@@ -18,7 +18,7 @@ namespace ScoreSaber::Services::PlayerService
     void AuthenticateUser(std::function<void(LoginStatus)> finished)
     {
         auto gameSessionService = GetGameSessionService();
-        if (gameSessionService != nullptr)
+        if (gameSessionService)
         {
             gameSessionService->EnsureAuthenticated(false, std::move(finished));
         }
@@ -31,7 +31,7 @@ namespace ScoreSaber::Services::PlayerService
     void UpdatePlayerInfo()
     {
         auto gameSessionService = GetGameSessionService();
-        if (gameSessionService != nullptr)
+        if (gameSessionService)
         {
             gameSessionService->UpdatePlayerInfo();
         }
@@ -40,7 +40,7 @@ namespace ScoreSaber::Services::PlayerService
     void OnSoftRestart()
     {
         auto gameSessionService = GetGameSessionService();
-        if (gameSessionService != nullptr)
+        if (gameSessionService)
         {
             gameSessionService->OnSoftRestart();
         }
@@ -49,13 +49,13 @@ namespace ScoreSaber::Services::PlayerService
     std::string GetLocalPlayerId()
     {
         auto gameSessionService = GetGameSessionService();
-        return gameSessionService != nullptr ? gameSessionService->GetLocalPlayerId() : "";
+        return gameSessionService ? gameSessionService->GetLocalPlayerId() : "";
     }
 
     StringW GetLocalPlayerName()
     {
         auto gameSessionService = GetGameSessionService();
-        return gameSessionService != nullptr ? gameSessionService->GetLocalPlayerName() : "";
+        return gameSessionService ? gameSessionService->GetLocalPlayerName() : "";
     }
 
 } // namespace ScoreSaber::Services::PlayerService

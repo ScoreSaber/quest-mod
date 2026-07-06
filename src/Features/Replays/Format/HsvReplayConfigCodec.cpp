@@ -203,12 +203,12 @@ namespace
                 found = &it->value;
                 break;
             }
-            if (found == nullptr && EqualsIgnoreCase(memberName, name))
+            if (!found && EqualsIgnoreCase(memberName, name))
             {
                 found = &it->value;
             }
         }
-        if (found != nullptr && found->IsNull())
+        if (found && found->IsNull())
         {
             return nullptr;
         }
@@ -218,7 +218,7 @@ namespace
     uint64_t GetVersion(const Value& object, std::string_view name)
     {
         const Value* member = FindMember(object, name);
-        if (member == nullptr)
+        if (!member)
         {
             return 0;
         }
@@ -232,7 +232,7 @@ namespace
     bool GetBool(const Value& object, std::string_view name, bool defaultValue)
     {
         const Value* member = FindMember(object, name);
-        if (member == nullptr)
+        if (!member)
         {
             return defaultValue;
         }
@@ -246,7 +246,7 @@ namespace
     int GetInt(const Value& object, std::string_view name, int defaultValue)
     {
         const Value* member = FindMember(object, name);
-        if (member == nullptr)
+        if (!member)
         {
             return defaultValue;
         }
@@ -260,7 +260,7 @@ namespace
     float GetFloat(const Value& object, std::string_view name, float defaultValue)
     {
         const Value* member = FindMember(object, name);
-        if (member == nullptr)
+        if (!member)
         {
             return defaultValue;
         }
@@ -274,7 +274,7 @@ namespace
     std::string GetString(const Value& object, std::string_view name)
     {
         const Value* member = FindMember(object, name);
-        if (member == nullptr)
+        if (!member)
         {
             return std::string();
         }
@@ -314,7 +314,7 @@ namespace
         for (std::string_view name : {lower, upper})
         {
             const Value* member = ExactMember(object, name);
-            if (member != nullptr)
+            if (member)
             {
                 if (!member->IsNumber())
                 {
@@ -347,7 +347,7 @@ namespace
     std::optional<HsvColor> GetColor(const Value& object, std::string_view name)
     {
         const Value* member = FindMember(object, name);
-        if (member == nullptr)
+        if (!member)
         {
             return std::nullopt;
         }
@@ -374,7 +374,7 @@ namespace
     std::optional<HsvVector3> GetVector(const Value& object, std::string_view name)
     {
         const Value* member = FindMember(object, name);
-        if (member == nullptr)
+        if (!member)
         {
             return std::nullopt;
         }
@@ -385,7 +385,7 @@ namespace
     int GetEnum(const Value& object, std::string_view name, std::string_view const* names, int nameCount, int defaultValue)
     {
         const Value* member = FindMember(object, name);
-        if (member == nullptr)
+        if (!member)
         {
             return defaultValue;
         }
@@ -415,7 +415,7 @@ namespace
     const Value* GetArray(const Value& object, std::string_view name)
     {
         const Value* member = FindMember(object, name);
-        if (member == nullptr)
+        if (!member)
         {
             return nullptr;
         }
@@ -431,7 +431,7 @@ namespace
     {
         std::vector<std::optional<T>> values;
         const Value* array = GetArray(object, name);
-        if (array == nullptr)
+        if (!array)
         {
             return values;
         }
@@ -466,7 +466,7 @@ namespace
     BadCutDisplayJson ParseBadCutDisplay(const Value& value)
     {
         BadCutDisplayJson display {GetString(value, "text"), GetColor(value, "color"), std::nullopt};
-        if (FindMember(value, "type") != nullptr)
+        if (FindMember(value, "type"))
         {
             display.type = GetEnum(value, "type", BadCutDisplayTypeNames, 4, BadCutDisplayTypeAll);
         }
@@ -504,7 +504,7 @@ namespace
         config.judgments = ParseList<JudgmentJson>(document, "judgments", ParseJudgment);
         config.chainHeadJudgments = ParseList<JudgmentJson>(document, "chainHeadJudgments", ParseJudgment);
         const Value* chainLinkDisplay = FindMember(document, "chainLinkDisplay");
-        if (chainLinkDisplay != nullptr)
+        if (chainLinkDisplay)
         {
             if (!chainLinkDisplay->IsObject())
             {

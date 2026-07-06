@@ -106,7 +106,7 @@ namespace ScoreSaber::Core::Timing
 
         bool IsValidNtpResponse(const uint8_t* response, ssize_t length)
         {
-            if (response == nullptr || length < ssize_t(NtpPacketSize))
+            if (!response || length < ssize_t(NtpPacketSize))
             {
                 return false;
             }
@@ -177,13 +177,13 @@ namespace ScoreSaber::Core::Timing
             hints.ai_family = AF_UNSPEC;
             hints.ai_socktype = SOCK_DGRAM;
             addrinfo* results = nullptr;
-            if (getaddrinfo(server, "123", &hints, &results) != 0 || results == nullptr)
+            if (getaddrinfo(server, "123", &hints, &results) != 0 || !results)
             {
                 return std::nullopt;
             }
 
             std::optional<ClockSample> sample;
-            for (auto* address = results; address != nullptr && !sample; address = address->ai_next)
+            for (auto* address = results; address && !sample; address = address->ai_next)
             {
                 if (state.stop)
                 {

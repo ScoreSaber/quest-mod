@@ -40,7 +40,7 @@ namespace ScoreSaber::ReplaySystem
 
     bool ReplayPlaybackContext::IsModernPlaybackEnabled() const
     {
-        return _isPlaybackEnabled && !_isLegacyReplay && _replayFile != nullptr;
+        return _isPlaybackEnabled && !_isLegacyReplay && _replayFile;
     }
 
     std::shared_ptr<ScoreSaber::Data::Private::ReplayFile> ReplayPlaybackContext::GetReplayFile() const
@@ -75,7 +75,7 @@ namespace ScoreSaber::ReplaySystem
 
     float ReplayPlaybackContext::GetInitialTimeScale() const
     {
-        if (_replayFile == nullptr || _replayFile->noteKeyframes.empty())
+        if (!_replayFile || _replayFile->noteKeyframes.empty())
         {
             return 1.0f;
         }
@@ -85,7 +85,7 @@ namespace ScoreSaber::ReplaySystem
 
     bool ReplayPlaybackContext::HasModifier(std::string_view modifier) const
     {
-        if (_replayFile == nullptr || _replayFile->metadata == nullptr)
+        if (!_replayFile || !_replayFile->metadata)
         {
             return false;
         }

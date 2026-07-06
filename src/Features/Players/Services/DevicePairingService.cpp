@@ -113,7 +113,7 @@ namespace ScoreSaber::Features::Players::Services::DevicePairing
             INFO("Device pairing claimed, signing in with stored credential");
             ScoreSaber::Utils::Async::Main([finish] {
                 auto gameSessionService = BSML::Helpers::GetDiContainer()->TryResolve<GameSessionService*>();
-                if (gameSessionService == nullptr)
+                if (!gameSessionService)
                 {
                     finish(false, SignInFailedMessage);
                     return;
@@ -144,7 +144,7 @@ namespace ScoreSaber::Features::Players::Services::DevicePairing
 
         auto container = BSML::Helpers::GetDiContainer();
         auto gameSessionService = container ? container->TryResolve<GameSessionService*>() : nullptr;
-        if (gameSessionService != nullptr)
+        if (gameSessionService)
         {
             // same reset the soft-restart path uses: drops the session and player info
             gameSessionService->OnSoftRestart();

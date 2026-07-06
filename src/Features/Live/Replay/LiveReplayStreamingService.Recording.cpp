@@ -179,7 +179,7 @@ namespace ScoreSaber::Features::Live::Replay
             return false;
         }
 
-        if (_streaming && (_ludus == nullptr || !_ludus->IsConnectedToLudus()))
+        if (_streaming && (!_ludus || !_ludus->IsConnectedToLudus()))
         {
             RestartStreamAfterConnectionLoss();
             return false;

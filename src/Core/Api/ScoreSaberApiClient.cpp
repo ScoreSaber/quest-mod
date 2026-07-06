@@ -71,7 +71,7 @@ namespace ScoreSaber::Core::Api
         RequestHeaders ToHeaders(const GameSession* session)
         {
             RequestHeaders headers;
-            if (session == nullptr || !session->IsAuthenticated())
+            if (!session || !session->IsAuthenticated())
                 return headers;
 
             headers.sessionId = session->sessionId;
@@ -534,7 +534,7 @@ namespace ScoreSaber::Core::Api
                                                    GetLeaderboardScope(query),
                                                    GetQueryFlag(query.hideNoArrows),
                                                    query.realmId,
-                                                   GetQueryFlag(session != nullptr && session->IsAuthenticated()),
+                                                   GetQueryFlag(session && session->IsAuthenticated()),
                                                    ToHeaders(session));
         });
 

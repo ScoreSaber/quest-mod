@@ -30,7 +30,7 @@ namespace ScoreSaber::Features::Live::Ludus::Services
     bool LudusSessionTransport::IsOpen()
     {
         auto socket = CurrentSocket();
-        return socket != nullptr && socket->IsOpen();
+        return socket && socket->IsOpen();
     }
 
     void LudusSessionTransport::Prepare()
@@ -49,7 +49,7 @@ namespace ScoreSaber::Features::Live::Ludus::Services
     bool LudusSessionTransport::Connect(const std::string& url, long timeoutMs, std::string& error)
     {
         auto socket = CurrentSocket();
-        if (socket == nullptr)
+        if (!socket)
         {
             error = "socket is not prepared";
             return false;
@@ -60,7 +60,7 @@ namespace ScoreSaber::Features::Live::Ludus::Services
     void LudusSessionTransport::StartReceiveLoop()
     {
         auto socket = CurrentSocket();
-        if (socket == nullptr)
+        if (!socket)
         {
             return;
         }
@@ -98,7 +98,7 @@ namespace ScoreSaber::Features::Live::Ludus::Services
             socket = std::move(_socket);
             _socket = nullptr;
         }
-        if (socket != nullptr)
+        if (socket)
         {
             socket->RequestClose();
         }
@@ -137,7 +137,7 @@ namespace ScoreSaber::Features::Live::Ludus::Services
             }
 
             // sends captured against a socket that got replaced are dropped, like pc
-            if (pending.Socket == nullptr || pending.Socket != CurrentSocket())
+            if (!pending.Socket || pending.Socket != CurrentSocket())
             {
                 continue;
             }

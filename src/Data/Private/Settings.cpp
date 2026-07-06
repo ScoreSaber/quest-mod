@@ -83,7 +83,7 @@ namespace ScoreSaber::Data::Private {
 
         bool ReadIntSetting(const rapidjson::Document& doc, const char* name, int& value) {
             auto setting = FindSetting(doc, name);
-            if (setting == nullptr) {
+            if (!setting) {
                 return true;
             }
             if (!setting->IsInt()) {
@@ -97,7 +97,7 @@ namespace ScoreSaber::Data::Private {
 
         bool ReadBoolSetting(const rapidjson::Document& doc, const char* name, bool& value) {
             auto setting = FindSetting(doc, name);
-            if (setting == nullptr) {
+            if (!setting) {
                 return true;
             }
             if (!setting->IsBool()) {
@@ -111,7 +111,7 @@ namespace ScoreSaber::Data::Private {
 
         bool ReadFloatSetting(const rapidjson::Document& doc, const char* name, float& value) {
             auto setting = FindSetting(doc, name);
-            if (setting == nullptr) {
+            if (!setting) {
                 return true;
             }
             if (!setting->IsNumber()) {
@@ -125,7 +125,7 @@ namespace ScoreSaber::Data::Private {
 
         bool ReadStringSetting(const rapidjson::Document& doc, const char* name, std::string& value) {
             auto setting = FindSetting(doc, name);
-            if (setting == nullptr) {
+            if (!setting) {
                 return true;
             }
             if (!setting->IsString()) {
@@ -139,7 +139,7 @@ namespace ScoreSaber::Data::Private {
 
         bool ReadSpectatorPositions(const rapidjson::Document& doc) {
             auto setting = FindSetting(doc, "spectatorPositions");
-            if (setting == nullptr) {
+            if (!setting) {
                 return true;
             }
             if (!setting->IsArray()) {
@@ -151,14 +151,14 @@ namespace ScoreSaber::Data::Private {
             for (auto&& position : setting->GetArray()) {
                 auto name = FindSetting(position, "name");
                 auto pose = FindSetting(position, "spectatorPose");
-                auto x = pose != nullptr ? FindSetting(*pose, "x") : nullptr;
-                auto y = pose != nullptr ? FindSetting(*pose, "y") : nullptr;
-                auto z = pose != nullptr ? FindSetting(*pose, "z") : nullptr;
+                auto x = pose ? FindSetting(*pose, "x") : nullptr;
+                auto y = pose ? FindSetting(*pose, "y") : nullptr;
+                auto z = pose ? FindSetting(*pose, "z") : nullptr;
 
-                if (name == nullptr || !name->IsString() ||
-                    x == nullptr || !x->IsNumber() ||
-                    y == nullptr || !y->IsNumber() ||
-                    z == nullptr || !z->IsNumber()) {
+                if (!name || !name->IsString() ||
+                    !x || !x->IsNumber() ||
+                    !y || !y->IsNumber() ||
+                    !z || !z->IsNumber()) {
                     ERROR("Invalid spectator position setting");
                     return false;
                 }

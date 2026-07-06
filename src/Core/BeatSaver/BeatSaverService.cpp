@@ -164,7 +164,7 @@ namespace ScoreSaber::Core::BeatSaver
         {
             int openError = 0;
             zip_t* archive = zip_open(zipPath.c_str(), ZIP_RDONLY, &openError);
-            if (archive == nullptr)
+            if (!archive)
             {
                 throw BeatSaverDownloadException("failed to open downloaded zip", true);
             }
@@ -182,7 +182,7 @@ namespace ScoreSaber::Core::BeatSaver
                 for (zip_int64_t index = 0; index < entryCount; ++index)
                 {
                     const char* entryName = zip_get_name(archive, index, 0);
-                    if (entryName == nullptr)
+                    if (!entryName)
                     {
                         throw BeatSaverDownloadException("failed to read zip entry name", true);
                     }
@@ -203,7 +203,7 @@ namespace ScoreSaber::Core::BeatSaver
                     std::filesystem::create_directories(std::filesystem::path(destinationPath).parent_path());
 
                     zip_file_t* entry = zip_fopen_index(archive, index, 0);
-                    if (entry == nullptr)
+                    if (!entry)
                     {
                         throw BeatSaverDownloadException("failed to read zip entry", true);
                     }
@@ -240,12 +240,12 @@ namespace ScoreSaber::Core::BeatSaver
         bool ShouldRetry(const std::exception& exception)
         {
             auto downloadException = dynamic_cast<const BeatSaverDownloadException*>(&exception);
-            if (downloadException != nullptr)
+            if (downloadException)
             {
                 return downloadException->retryable;
             }
             // filesystem errors are the quest analog of PC's retryable IOException
-            return dynamic_cast<const std::filesystem::filesystem_error*>(&exception) != nullptr;
+            return dynamic_cast<const std::filesystem::filesystem_error*>(&exception);
         }
 
         void DownloadAndExtractMap(const std::vector<std::string>& urls, const std::string& zipPath, const std::string& tempSongPath)
@@ -375,7 +375,7 @@ namespace ScoreSaber::Core::BeatSaver
         }
 
         std::string lowerHash = ToLower(normalizedHash);
-        std::string songUrl = version == nullptr || version->downloadUrl.empty()
+        std::string songUrl = !version || version->downloadUrl.empty()
             ? "https://cdn.beatsaver.com/" + lowerHash + ".zip"
             : version->downloadUrl;
         std::filesystem::path customSongsPath = SongCore::API::Loading::GetPreferredCustomLevelPath();
@@ -405,7 +405,7 @@ namespace ScoreSaber::Core::BeatSaver
 
     const BeatSaverVersion* BeatSaverService::SelectVersion(const BeatSaverMap* map, const std::string& hash)
     {
-        if (map == nullptr || map->versions.empty())
+        if (!map || map->versions.empty())
         {
             return nullptr;
         }
@@ -423,7 +423,7 @@ namespace ScoreSaber::Core::BeatSaver
 
     const BeatSaverDifficulty* BeatSaverService::SelectDifficulty(const BeatSaverVersion* version, const std::string& difficulty)
     {
-        if (version == nullptr || version->diffs.empty())
+        if (!version || version->diffs.empty())
         {
             return nullptr;
         }

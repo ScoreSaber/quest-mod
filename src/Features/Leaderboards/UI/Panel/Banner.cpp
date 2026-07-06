@@ -135,7 +135,7 @@ namespace ScoreSaber::UI::Other
     bool HasAuthenticatedGameSession()
     {
         auto session = GetGameSessionService();
-        return session != nullptr && session->HasAuthenticatedSession() &&
+        return session && session->HasAuthenticatedSession() &&
                session->GetStatus() == ScoreSaber::Services::PlayerService::LoginStatus::Success;
     }
 
@@ -302,26 +302,26 @@ namespace ScoreSaber::UI::Other
             }
         }
 
-        if (auto navigator = GetMenuNavigator())
-        {
-            navigator->ShowMain();
-        }
-        else
+        auto navigator = GetMenuNavigator();
+        if (!navigator)
         {
             ERROR("ScoreSaber menu navigator is not available");
+            return;
         }
+
+        navigator->ShowMain();
     }
 
     void Banner::OpenSettingsFlowCoordinator()
     {
-        if (auto navigator = GetMenuNavigator())
-        {
-            navigator->ShowSettings();
-        }
-        else
+        auto navigator = GetMenuNavigator();
+        if (!navigator)
         {
             ERROR("ScoreSaber menu navigator is not available");
+            return;
         }
+
+        navigator->ShowSettings();
     }
 
     void Banner::OpenCompeteFlowCoordinator()
@@ -335,14 +335,14 @@ namespace ScoreSaber::UI::Other
         // BSML's OnPointerClick, so keep it contained here
         try
         {
-            if (auto navigator = GetMenuNavigator())
-            {
-                navigator->ShowCompete();
-            }
-            else
+            auto navigator = GetMenuNavigator();
+            if (!navigator)
             {
                 ERROR("ScoreSaber menu navigator is not available");
+                return;
             }
+
+            navigator->ShowCompete();
         }
         catch (const std::exception& e)
         {
@@ -394,7 +394,7 @@ namespace ScoreSaber::UI::Other
         {
             auto texture = denyahBackgroundSprite->texture;
             UnityEngine::Object::Destroy(denyahBackgroundSprite.ptr());
-            if (texture != nullptr)
+            if (texture)
             {
                 UnityEngine::Object::Destroy(texture);
             }
@@ -455,7 +455,7 @@ namespace ScoreSaber::UI::Other
 
         CancelTournamentActionRefresh();
         auto directoryService = GetCompeteDirectoryService();
-        if (directoryService == nullptr)
+        if (!directoryService)
         {
             return;
         }
@@ -500,7 +500,7 @@ namespace ScoreSaber::UI::Other
 
     void Banner::CancelTournamentActionRefresh()
     {
-        if (tournamentActionsCancellation == nullptr)
+        if (!tournamentActionsCancellation)
         {
             return;
         }
@@ -660,7 +660,7 @@ namespace ScoreSaber::UI::Other
     void Banner::AnimatePromptIn()
     {
         auto tweeningService = GetTweeningService();
-        if (tweeningService == nullptr || !promptText)
+        if (!tweeningService || !promptText)
         {
             return;
         }
@@ -675,7 +675,7 @@ namespace ScoreSaber::UI::Other
         int promptId = promptVersion;
         SafePtrUnity<Banner> self(this);
         auto tweeningService = GetTweeningService();
-        if (tweeningService == nullptr || !promptText)
+        if (!tweeningService || !promptText)
         {
             ScoreSaber::Utils::Async::After(dismissTime, [self, promptId] {
                 if (self && self->promptVersion == promptId)
@@ -710,7 +710,7 @@ namespace ScoreSaber::UI::Other
     void Banner::KillPromptTweens()
     {
         auto tweeningService = GetTweeningService();
-        if (tweeningService != nullptr)
+        if (tweeningService)
         {
             tweeningService->KillTween("panel_prompt_show");
             tweeningService->KillTween("panel_prompt_dismiss");
@@ -725,7 +725,7 @@ namespace ScoreSaber::UI::Other
         }
 
         auto canvasGroup = promptText->GetComponent<CanvasGroup*>();
-        return canvasGroup != nullptr ? canvasGroup->alpha : 1.0f;
+        return canvasGroup ? canvasGroup->alpha : 1.0f;
     }
 
     void Banner::SetPromptAlpha(float alpha)
@@ -736,7 +736,7 @@ namespace ScoreSaber::UI::Other
         }
 
         auto canvasGroup = promptText->GetComponent<CanvasGroup*>();
-        if (canvasGroup != nullptr)
+        if (canvasGroup)
         {
             canvasGroup->alpha = alpha;
         }

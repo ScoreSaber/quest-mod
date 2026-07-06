@@ -33,7 +33,7 @@ namespace ScoreSaber::ReplaySystem
         std::string ReplayPathFor(const std::string& playerId, const std::string& songHash, GlobalNamespace::BeatmapKey beatmapKey)
         {
             std::string difficulty = GlobalNamespace::BeatmapDifficultySerializedMethods::SerializedName(beatmapKey.difficulty);
-            std::string characteristic = beatmapKey.beatmapCharacteristic != nullptr ? (std::string)beatmapKey.beatmapCharacteristic->serializedName : "Unknown";
+            std::string characteristic = beatmapKey.beatmapCharacteristic ? (std::string)beatmapKey.beatmapCharacteristic->serializedName : "Unknown";
             return ScoreSaber::Static::REPLAY_DIR + "/" +
                    ScoreSaber::Services::FileService::SanitizeReplayFileNameComponent(playerId, 80) + "-" +
                    ScoreSaber::Services::FileService::SanitizeReplayFileNameComponent(songHash, 80) + "-" +
@@ -58,7 +58,7 @@ namespace ScoreSaber::ReplaySystem
                 paths.push_back(LegacyReplayPathFor(legacyReplayFileName));
             }
 
-            if (beatmapLevel != nullptr)
+            if (beatmapLevel)
             {
                 std::string songName = StringUtils::ReplaceInvalidChars(StringUtils::Truncate((std::string)beatmapLevel->songName, 155, false));
                 paths.push_back(LegacyReplayPathFor(playerId, songName, songHash));

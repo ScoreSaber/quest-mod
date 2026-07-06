@@ -92,11 +92,11 @@ namespace ScoreSaber::ReplaySystem
 
             auto colorSchemesSettings = playerData->colorSchemesSettings;
             auto baseScheme = colorSchemesSettings->GetOverrideColorScheme();
-            if (baseScheme == nullptr)
+            if (!baseScheme)
             {
                 baseScheme = colorSchemesSettings->GetSelectedColorScheme();
             }
-            if (baseScheme == nullptr)
+            if (!baseScheme)
             {
                 return nullptr;
             }
@@ -155,7 +155,7 @@ namespace ScoreSaber::ReplaySystem
     void ReplayLoader::StartReplay(BeatmapLevel* beatmapLevel, BeatmapKey beatmapKey)
     {
         auto loadedReplay = CurrentReplay();
-        if (loadedReplay == nullptr)
+        if (!loadedReplay)
         {
             ERROR("Cannot start replay because no replay is loaded");
             return;
@@ -212,8 +212,8 @@ namespace ScoreSaber::ReplaySystem
                                                    byref(beatmapKey),
                                                    beatmapLevel,
                                                    replayEnvironmentSettings,
-                                                   replayColorScheme != nullptr ? replayColorScheme : playerData->colorSchemesSettings->GetOverrideColorScheme(),
-                                                   replayColorScheme != nullptr ? (bool)replayColorScheme->overrideLights : (bool)playerData->colorSchemesSettings->ShouldOverrideLightshowColors(),
+                                                   replayColorScheme ? replayColorScheme : playerData->colorSchemesSettings->GetOverrideColorScheme(),
+                                                   replayColorScheme ? (bool)replayColorScheme->overrideLights : (bool)playerData->colorSchemesSettings->ShouldOverrideLightshowColors(),
                                                    beatmapLevel->GetColorScheme(beatmapKey.beatmapCharacteristic, beatmapKey.difficulty),
                                                    ScoreSaber::Core::Gameplay::ScoreSaberGameplayModifiers::FromCodes(loadedReplay->metadata->Modifiers, true).gameplayModifiers,
                                                    playerSettings,
@@ -234,7 +234,7 @@ namespace ScoreSaber::ReplaySystem
         ReplayStateRegistry::Current.BeginReplay(beatmapLevel, beatmapKey, std::move(modifiers), std::move(playerName));
 
         auto loadedReplay = ReplayFileCodec::Read(replayData);
-        if (loadedReplay == nullptr)
+        if (!loadedReplay)
         {
             ERROR("Replay could not be read");
             return;
@@ -278,7 +278,7 @@ namespace ScoreSaber::ReplaySystem
             }
 
             auto loadedReplay = ReplayFileCodec::Read(replayData.value());
-            if (loadedReplay == nullptr)
+            if (!loadedReplay)
             {
                 ERROR("Replay data could not be read");
                 finished(ReplayLoadResult::InvalidData);

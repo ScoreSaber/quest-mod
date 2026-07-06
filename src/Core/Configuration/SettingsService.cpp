@@ -46,7 +46,7 @@ namespace ScoreSaber::Core::Configuration
     std::string SettingsService::ReplayPathFor(const std::string& playerId, const std::string& songHash, GlobalNamespace::BeatmapKey beatmapKey) const
     {
         std::string difficulty = GlobalNamespace::BeatmapDifficultySerializedMethods::SerializedName(beatmapKey.difficulty);
-        std::string characteristic = beatmapKey.beatmapCharacteristic != nullptr ? (std::string)beatmapKey.beatmapCharacteristic->serializedName : "Unknown";
+        std::string characteristic = beatmapKey.beatmapCharacteristic ? (std::string)beatmapKey.beatmapCharacteristic->serializedName : "Unknown";
         return ReplayPath() + "/" +
                Services::FileService::SanitizeReplayFileNameComponent(playerId, 80) + "-" +
                Services::FileService::SanitizeReplayFileNameComponent(songHash, 80) + "-" +

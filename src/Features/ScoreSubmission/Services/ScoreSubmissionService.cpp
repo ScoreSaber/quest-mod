@@ -28,15 +28,17 @@ namespace ScoreSaber::Features::ScoreSubmission::Services
 
     bool ScoreSubmissionService::IsEnabled() const
     {
-        return _registry != nullptr && _registry->IsEnabled();
+        return _registry && _registry->IsEnabled();
     }
 
     void ScoreSubmissionService::SetEnabled(bool enabled)
     {
-        if (_registry != nullptr)
+        if (!_registry)
         {
-            _registry->SetEnabled(enabled);
+            return;
         }
+
+        _registry->SetEnabled(enabled);
     }
 
     void ScoreSubmissionService::SuspendForReplay()
@@ -51,18 +53,22 @@ namespace ScoreSaber::Features::ScoreSubmission::Services
 
     void ScoreSubmissionService::HandleStandardLevelFinished(GlobalNamespace::StandardLevelScenesTransitionSetupDataSO* transition, GlobalNamespace::LevelCompletionResults* levelCompletionResults)
     {
-        if (ShouldHandle() && _standardCallback)
+        if (!ShouldHandle() || !_standardCallback)
         {
-            _standardCallback(transition, levelCompletionResults);
+            return;
         }
+
+        _standardCallback(transition, levelCompletionResults);
     }
 
     void ScoreSubmissionService::HandleMultiplayerLevelFinished(GlobalNamespace::MultiplayerLevelScenesTransitionSetupDataSO* transition, GlobalNamespace::MultiplayerResultsData* multiplayerResultsData)
     {
-        if (ShouldHandle() && _multiplayerCallback)
+        if (!ShouldHandle() || !_multiplayerCallback)
         {
-            _multiplayerCallback(transition, multiplayerResultsData);
+            return;
         }
+
+        _multiplayerCallback(transition, multiplayerResultsData);
     }
 
     bool ScoreSubmissionService::ShouldHandle() const

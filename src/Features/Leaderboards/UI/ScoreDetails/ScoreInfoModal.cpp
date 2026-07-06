@@ -60,7 +60,7 @@ namespace ScoreSaber::UI::Other
         void SetLeaderboardPrompt(const std::string& text, int dismissTime)
         {
             auto presentationController = GetLeaderboardPresentationController();
-            if (presentationController != nullptr)
+            if (presentationController)
             {
                 presentationController->SetPrompt(text, dismissTime);
             }
@@ -204,29 +204,32 @@ namespace ScoreSaber::UI::Other
 
     void ScoreInfoModal::ShowPlayerProfileModal()
     {
-        if (playerProfileModal)
+        if (!playerProfileModal)
         {
-            Hide();
-            playerProfileModal->Show(playerId);
+            return;
         }
+
+        Hide();
+        playerProfileModal->Show(playerId);
     }
 
     void ScoreInfoModal::SetReplayButtonState(bool enabled)
     {
-        if (replayImage)
+        if (!replayImage)
         {
-            if (enabled)
-            {
-                // setting color doesn't seem to do anything, so I swapped the highlight colors around so that change only happens if enabled
-                //replayImage->color = {1.0f, 1.0f, 1.0f, 0.8f};
-                replayImage->highlightColor = {1.0f, 1.0f, 1.0f, 0.2f};
-            }
-            else
-            {
-                //replayImage->color = {1.0f, 1.0f, 1.0f, 0.2f};
-                replayImage->highlightColor = {1.0f, 1.0f, 1.0f, 1.0f};
-            }
+            return;
         }
+
+        if (enabled)
+        {
+            // setting color doesn't seem to do anything, so I swapped the highlight colors around so that change only happens if enabled
+            //replayImage->color = {1.0f, 1.0f, 1.0f, 0.8f};
+            replayImage->highlightColor = {1.0f, 1.0f, 1.0f, 0.2f};
+            return;
+        }
+
+        //replayImage->color = {1.0f, 1.0f, 1.0f, 0.2f};
+        replayImage->highlightColor = {1.0f, 1.0f, 1.0f, 1.0f};
     }
 
     void ScoreInfoModal::SetScoreInfo(ScoreDetailData const& score)
@@ -261,58 +264,62 @@ namespace ScoreSaber::UI::Other
         }
 
         auto sprite = ScoreSaber::Core::Presentation::PlayerPresentation::GetCrownSprite(score.crownImage);
-        prefixImage->gameObject->SetActive(sprite != nullptr);
-        prefixHoverHint->enabled = sprite != nullptr;
-        if (sprite != nullptr)
+        prefixImage->gameObject->SetActive(sprite);
+        prefixHoverHint->enabled = sprite;
+        if (!sprite)
         {
-            prefixImage->sprite = sprite;
-            prefixHoverHint->text = score.crownDescription;
+            return;
         }
+
+        prefixImage->sprite = sprite;
+        prefixHoverHint->text = score.crownDescription;
     }
 
     void ScoreInfoModal::PlayReplay()
     {
-        if (replayEnabled)
+        if (!replayEnabled)
         {
-            if (replayLoader == nullptr || currentBeatmapLevel == nullptr)
-            {
-                SetLeaderboardPrompt("Failed to load replay", 3);
-                return;
-            }
-
-            SetReplayButtonState(false);
-            replayEnabled = false;
-            Hide();
-            int requestId = ++replayRequestId;
-            SafePtrUnity<ScoreInfoModal> self(this);
-            SafePtr<ScoreSaber::ReplaySystem::ReplayLoader> replayLoaderSafe(replayLoader);
-            SafePtr<BeatmapLevel> beatmapLevelSafe(currentBeatmapLevel);
-            BeatmapKey beatmapKey = currentBeatmapKey;
-            SetLeaderboardPrompt("Loading Replay...", -1);
-            replayLoader->GetReplayData(currentBeatmapLevel, currentBeatmapKey, leaderboardId, replayFileName, currentScore, [self, replayLoaderSafe, beatmapLevelSafe, beatmapKey, requestId](ScoreSaber::ReplaySystem::ReplayLoadResult result) {
-                ScoreSaber::Utils::Async::Main([self, replayLoaderSafe, beatmapLevelSafe, beatmapKey, requestId, result]() {
-                    if (!self || !replayLoaderSafe || self->replayRequestId != requestId)
-                    {
-                        return;
-                    }
-
-                    if (result == ScoreSaber::ReplaySystem::ReplayLoadResult::Loaded)
-                    {
-                        SetLeaderboardPrompt("Replay loaded!", 3);
-                        replayLoaderSafe->StartReplay(beatmapLevelSafe.ptr(), beatmapKey);
-                    }
-                    else if (result == ScoreSaber::ReplaySystem::ReplayLoadResult::UnsupportedLegacy)
-                    {
-                        SetLeaderboardPrompt("Unsupported replay version", 3);
-                    }
-                    else
-                    {
-                        SetLeaderboardPrompt("Failed to load replay", 3);
-                    }
-                    self->SetReplayButtonState(true);
-                    self->replayEnabled = true;
-                });
-            });
+            return;
         }
+
+        if (!replayLoader || !currentBeatmapLevel)
+        {
+            SetLeaderboardPrompt("Failed to load replay", 3);
+            return;
+        }
+
+        SetReplayButtonState(false);
+        replayEnabled = false;
+        Hide();
+        int requestId = ++replayRequestId;
+        SafePtrUnity<ScoreInfoModal> self(this);
+        SafePtr<ScoreSaber::ReplaySystem::ReplayLoader> replayLoaderSafe(replayLoader);
+        SafePtr<BeatmapLevel> beatmapLevelSafe(currentBeatmapLevel);
+        BeatmapKey beatmapKey = currentBeatmapKey;
+        SetLeaderboardPrompt("Loading Replay...", -1);
+        replayLoader->GetReplayData(currentBeatmapLevel, currentBeatmapKey, leaderboardId, replayFileName, currentScore, [self, replayLoaderSafe, beatmapLevelSafe, beatmapKey, requestId](ScoreSaber::ReplaySystem::ReplayLoadResult result) {
+            ScoreSaber::Utils::Async::Main([self, replayLoaderSafe, beatmapLevelSafe, beatmapKey, requestId, result]() {
+                if (!self || !replayLoaderSafe || self->replayRequestId != requestId)
+                {
+                    return;
+                }
+
+                if (result == ScoreSaber::ReplaySystem::ReplayLoadResult::Loaded)
+                {
+                    SetLeaderboardPrompt("Replay loaded!", 3);
+                    replayLoaderSafe->StartReplay(beatmapLevelSafe.ptr(), beatmapKey);
+                }
+                else if (result == ScoreSaber::ReplaySystem::ReplayLoadResult::UnsupportedLegacy)
+                {
+                    SetLeaderboardPrompt("Unsupported replay version", 3);
+                }
+                else
+                {
+                    SetLeaderboardPrompt("Failed to load replay", 3);
+                }
+                self->SetReplayButtonState(true);
+                self->replayEnabled = true;
+            });
+        });
     }
 } // namespace ScoreSaber::UI::Other

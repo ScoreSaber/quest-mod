@@ -121,7 +121,7 @@ namespace ScoreSaber::ReplaySystem::UI
     void ImberScrubber::MainNode_PositionDidChange(float value)
     {
         _bar->set_barFill(value);
-        if (DidCalculateNewTime != nullptr)
+        if (DidCalculateNewTime)
         {
             DidCalculateNewTime(_audioTimeSyncController->songEndTime * value);
         }
@@ -231,13 +231,12 @@ namespace ScoreSaber::ReplaySystem::UI
 
     void ImberScrubber::ClickedBackground(float value)
     {
-        if (!_mainNode->get_isBeingDragged())
+        if (_mainNode->get_isBeingDragged() || !DidCalculateNewTime)
         {
-            if (DidCalculateNewTime != nullptr)
-            {
-                DidCalculateNewTime(_audioTimeSyncController->songEndTime * value);
-            }
+            return;
         }
+
+        DidCalculateNewTime(_audioTimeSyncController->songEndTime * value);
     }
 
     HMUI::ImageView* ImberScrubber::CreateImage(RectTransform* parent)

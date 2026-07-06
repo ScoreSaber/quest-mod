@@ -50,7 +50,7 @@ MAKE_AUTO_HOOK_MATCH(
     if (useScoreSaber) {
         ScoreSaber::UI::Other::ScoreSaberLeaderboardView::DidActivate(self, firstActivation, addedToHeirarchy, screenSystemEnabling);
         auto segmentedControl = self->_scopeSegmentedControl;
-        if (segmentedControl != nullptr)
+        if (segmentedControl)
         {
             int cellCount = segmentedControl->_dataItems.size();
             if (cellCount > 0)
@@ -82,12 +82,12 @@ MAKE_AUTO_HOOK_MATCH(PlatformLeaderboardViewController_Refresh,
     }
 
     for (auto holder : ScoreSaberLeaderboardView::_cellClickingImages) {
-        if (!holder || holder.ptr() == nullptr || holder->gameObject == nullptr) {
+        if (!holder || !holder.ptr() || !holder->gameObject) {
             continue;
         }
 
         CellClicker* existingCellClicker = holder->gameObject->GetComponent<CellClicker*>();
-        if (existingCellClicker != nullptr) {
+        if (existingCellClicker) {
             GameObject::Destroy(existingCellClicker);
         }
     }
@@ -140,7 +140,7 @@ MAKE_AUTO_HOOK_MATCH(StandardLevelScenesTransitionSetupDataSO_Finish, &GlobalNam
                      GlobalNamespace::LevelCompletionResults* levelCompletionResults)
 {
     auto scoreSubmissionService = BSML::Helpers::GetDiContainer()->TryResolve<ScoreSaber::Features::ScoreSubmission::Services::ScoreSubmissionService*>();
-    if (scoreSubmissionService != nullptr)
+    if (scoreSubmissionService)
     {
         scoreSubmissionService->HandleStandardLevelFinished(self, levelCompletionResults);
     }
@@ -152,7 +152,7 @@ MAKE_AUTO_HOOK_MATCH(MultiplayerLevelScenesTransitionSetupDataSO_Finish, &Global
                      GlobalNamespace::MultiplayerResultsData* multiplayerResultsData)
 {
     auto scoreSubmissionService = BSML::Helpers::GetDiContainer()->TryResolve<ScoreSaber::Features::ScoreSubmission::Services::ScoreSubmissionService*>();
-    if (scoreSubmissionService != nullptr)
+    if (scoreSubmissionService)
     {
         scoreSubmissionService->HandleMultiplayerLevelFinished(self, multiplayerResultsData);
     }

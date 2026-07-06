@@ -59,7 +59,7 @@ namespace
 
     bool IsCurrentRequest(GlobalLeaderboardTableData* self, ScoreSaber::Features::Players::Services::GlobalPlayerSession* session, int requestId)
     {
-        return session != nullptr ? session->IsCurrentRequest(requestId) : self->activeRequestId == requestId;
+        return session ? session->IsCurrentRequest(requestId) : self->activeRequestId == requestId;
     }
 }
 
@@ -89,7 +89,7 @@ namespace ScoreSaber::CustomTypes::Components
     {
         leaderboardType = type;
         auto session = GetGlobalPlayerSession();
-        if (session != nullptr)
+        if (session)
         {
             session->SelectScope(GlobalScopeFor(type));
             page = session->GetPage();
@@ -104,7 +104,7 @@ namespace ScoreSaber::CustomTypes::Components
     void GlobalLeaderboardTableData::DownButtonWasPressed()
     {
         auto session = GetGlobalPlayerSession();
-        if (session != nullptr)
+        if (session)
         {
             session->MovePage(true);
             page = session->GetPage();
@@ -119,13 +119,13 @@ namespace ScoreSaber::CustomTypes::Components
     void GlobalLeaderboardTableData::UpButtonWasPressed()
     {
         auto session = GetGlobalPlayerSession();
-        int currentPage = session != nullptr ? session->GetPage() : page;
+        int currentPage = session ? session->GetPage() : page;
         if (currentPage <= 1)
         {
             return;
         }
 
-        if (session != nullptr)
+        if (session)
         {
             session->MovePage(false);
             page = session->GetPage();
@@ -158,7 +158,7 @@ namespace ScoreSaber::CustomTypes::Components
             self->AddCellToReusableCells(tableCell);
         }
         self->_visibleCells->Clear();
-        if (self->dataSource != nullptr)
+        if (self->dataSource)
         {
             self->UpdateCachedData();
             self->_cellSize = self->dataSource->CellSize(-1);
@@ -180,7 +180,7 @@ namespace ScoreSaber::CustomTypes::Components
             self->RefreshCells(true, true);
         }
 
-        if (self->didReloadDataEvent != nullptr)
+        if (self->didReloadDataEvent)
         {
             self->didReloadDataEvent->Invoke(self);
         }
@@ -189,10 +189,10 @@ namespace ScoreSaber::CustomTypes::Components
     custom_types::Helpers::Coroutine GlobalLeaderboardTableData::Refresh()
     {
         auto session = GetGlobalPlayerSession();
-        Data::GlobalPlayerScope scope = session != nullptr ? session->GetScope() : GlobalScopeFor(leaderboardType);
-        int requestPage = session != nullptr ? session->GetPage() : page;
+        Data::GlobalPlayerScope scope = session ? session->GetScope() : GlobalScopeFor(leaderboardType);
+        int requestPage = session ? session->GetPage() : page;
         int localRequestId = 0;
-        if (session != nullptr)
+        if (session)
         {
             localRequestId = session->BeginRequest();
         }
@@ -210,7 +210,7 @@ namespace ScoreSaber::CustomTypes::Components
         ourGlobalViewController->set_loading(true);
 
         auto queryService = BSML::Helpers::GetDiContainer()->TryResolve<ScoreSaber::Features::Players::Services::GlobalPlayerQueryService*>();
-        if (queryService == nullptr)
+        if (!queryService)
         {
             isLoading = false;
             ourGlobalViewController->set_loading(false);
@@ -220,7 +220,7 @@ namespace ScoreSaber::CustomTypes::Components
         SafePtrUnity<GlobalLeaderboardTableData> self(this);
         SafePtr<ScoreSaber::Features::Players::Services::GlobalPlayerQueryService> queryServiceSafe(queryService);
         SafePtr<ScoreSaber::Features::Players::Services::GlobalPlayerSession> sessionSafe;
-        bool hasSession = session != nullptr;
+        bool hasSession = session;
         if (hasSession)
         {
             sessionSafe = session;

@@ -729,7 +729,7 @@ namespace ScoreSaber::Features::Live::Compete::Services
             std::string lowerHash = ToLower(SongHash(song));
             std::error_code folderError;
             bool folderExists = std::filesystem::exists(std::filesystem::path(SongCore::API::Loading::GetPreferredCustomLevelPath()) / lowerHash, folderError);
-            bool levelLoaded = SongCore::API::Loading::GetLevelByHash(ToUpper(lowerHash)) != nullptr;
+            bool levelLoaded = SongCore::API::Loading::GetLevelByHash(ToUpper(lowerHash));
             WARN("SongCore did not resolve hash {} after download (folder on disk: {}, level loaded: {})", lowerHash, folderExists, levelLoaded);
             throw std::runtime_error("SongCore could not resolve the downloaded song");
         }

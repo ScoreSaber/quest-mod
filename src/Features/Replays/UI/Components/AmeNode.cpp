@@ -27,17 +27,16 @@ namespace ScoreSaber::ReplaySystem::UI::Components
     }
     void AmeNode::Callback(ScoreSaber::ReplaySystem::UI::Components::AmeHandle* handle, UnityEngine::Vector2 x, UnityEngine::Camera* camera)
     {
-        if (moveable)
+        if (!moveable || !_callback)
         {
-            if (_callback != nullptr)
-            {
-                _callback(this, x, camera);
-            }
+            return;
         }
+
+        _callback(this, x, camera);
     }
     void AmeNode::SendUpdatePositionCall(float percentOnBar)
     {
-        if (PositionDidChange != nullptr)
+        if (PositionDidChange)
         {
             PositionDidChange(percentOnBar);
         }

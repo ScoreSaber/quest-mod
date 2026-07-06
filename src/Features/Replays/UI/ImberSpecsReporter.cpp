@@ -28,7 +28,7 @@ namespace ScoreSaber::ReplaySystem::UI
     }
     void ImberSpecsReporter::PosePlayer_DidUpdatePose(ScoreSaber::Data::Private::VRPoseGroup pose)
     {
-        if (DidReport != nullptr)
+        if (DidReport)
         {
             DidReport(pose.FPS, _saberManager->leftSaber->movementDataForLogic->bladeSpeed, _saberManager->rightSaber->movementDataForLogic->bladeSpeed);
         }

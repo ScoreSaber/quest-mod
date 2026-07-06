@@ -17,7 +17,7 @@ namespace ScoreSaber::Features::MainMenu
         _scoreSaberFlowCoordinator = scoreSaberFlowCoordinator;
         _settingsFlowCoordinator = settingsFlowCoordinator;
         _competeFlowCoordinator = competeFlowCoordinator;
-        if (_competeFlowCoordinator != nullptr)
+        if (_competeFlowCoordinator)
         {
             // navigator and flow coordinator are menu singletons that die together; PC never unsubscribes either
             _competeFlowCoordinator->DidFinishEvent.Add([this] { TournamentFlowDidFinish(); });
@@ -27,7 +27,7 @@ namespace ScoreSaber::Features::MainMenu
     void ScoreSaberMenuNavigator::ShowMain()
     {
         auto activeFlowCoordinator = ActiveFlowCoordinator();
-        if (activeFlowCoordinator == nullptr || _scoreSaberFlowCoordinator == nullptr)
+        if (!activeFlowCoordinator || !_scoreSaberFlowCoordinator)
         {
             return;
         }
@@ -39,7 +39,7 @@ namespace ScoreSaber::Features::MainMenu
     void ScoreSaberMenuNavigator::ShowSettings()
     {
         auto activeFlowCoordinator = ActiveFlowCoordinator();
-        if (activeFlowCoordinator == nullptr || _settingsFlowCoordinator == nullptr)
+        if (!activeFlowCoordinator || !_settingsFlowCoordinator)
         {
             return;
         }
@@ -55,13 +55,13 @@ namespace ScoreSaber::Features::MainMenu
 
     void ScoreSaberMenuNavigator::PresentTournamentFlow(HMUI::FlowCoordinator* flowCoordinator)
     {
-        if (_activeTournamentFlowCoordinator != nullptr || flowCoordinator == nullptr)
+        if (_activeTournamentFlowCoordinator || !flowCoordinator)
         {
             return;
         }
 
         auto presentingFlowCoordinator = ActiveFlowCoordinator();
-        if (presentingFlowCoordinator == nullptr || presentingFlowCoordinator == flowCoordinator)
+        if (!presentingFlowCoordinator || presentingFlowCoordinator == flowCoordinator)
         {
             return;
         }
@@ -73,7 +73,7 @@ namespace ScoreSaber::Features::MainMenu
 
     void ScoreSaberMenuNavigator::TournamentFlowDidFinish()
     {
-        if (_activeTournamentFlowCoordinator == nullptr || _tournamentPresentingFlowCoordinator == nullptr)
+        if (!_activeTournamentFlowCoordinator || !_tournamentPresentingFlowCoordinator)
         {
             return;
         }
@@ -87,7 +87,7 @@ namespace ScoreSaber::Features::MainMenu
 
     HMUI::FlowCoordinator* ScoreSaberMenuNavigator::ActiveFlowCoordinator()
     {
-        if (_mainFlowCoordinator == nullptr)
+        if (!_mainFlowCoordinator)
         {
             return nullptr;
         }
@@ -96,7 +96,7 @@ namespace ScoreSaber::Features::MainMenu
 
     void ScoreSaberMenuNavigator::Present(HMUI::FlowCoordinator* activeFlowCoordinator, HMUI::FlowCoordinator* flowCoordinator)
     {
-        if (activeFlowCoordinator == nullptr || flowCoordinator == nullptr || activeFlowCoordinator == flowCoordinator)
+        if (!activeFlowCoordinator || !flowCoordinator || activeFlowCoordinator == flowCoordinator)
         {
             return;
         }

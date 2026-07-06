@@ -32,7 +32,7 @@ namespace ScoreSaber::ReplaySystem::UI
     void MainImberPanelView::set_visibility(bool value)
     {
         _visible = value;
-        if (_floatingScreen != nullptr)
+        if (_floatingScreen)
         {
             _floatingScreen->SetRootViewController(value ? this : nullptr, value ? HMUI::ViewController::AnimationType::In : HMUI::ViewController::AnimationType::Out);
         }
@@ -40,42 +40,50 @@ namespace ScoreSaber::ReplaySystem::UI
 
     void MainImberPanelView::set_fps(int value)
     {
-        if (fpsText != nullptr)
+        if (!fpsText)
         {
-            fpsText->text = std::to_string(value);
-            if (value > 0.85f * _targetFPS)
-            {
-                fpsText->color = _goodColor;
-            }
-            else if (value > 0.6f * _targetFPS)
-            {
-                fpsText->color = _ehColor;
-            }
-            else
-            {
-                fpsText->color = _noColor;
-            }
+            return;
+        }
+
+        fpsText->text = std::to_string(value);
+        if (value > 0.85f * _targetFPS)
+        {
+            fpsText->color = _goodColor;
+        }
+        else if (value > 0.6f * _targetFPS)
+        {
+            fpsText->color = _ehColor;
+        }
+        else
+        {
+            fpsText->color = _noColor;
         }
     }
 
     void MainImberPanelView::set_leftSaberSpeed(float value)
     {
-        if (leftSpeedText != nullptr) {
-            std::stringstream ss;
-            ss << std::fixed << std::setprecision(2) << value << " m/s";
-            leftSpeedText->text = ss.str();
-            leftSpeedText->color = value >= 2.0f ? _goodColor : _noColor;
+        if (!leftSpeedText)
+        {
+            return;
         }
+
+        std::stringstream ss;
+        ss << std::fixed << std::setprecision(2) << value << " m/s";
+        leftSpeedText->text = ss.str();
+        leftSpeedText->color = value >= 2.0f ? _goodColor : _noColor;
     }
 
     void MainImberPanelView::set_rightSaberSpeed(float value)
     {
-        if (rightSpeedText != nullptr) {
-            std::stringstream ss;
-            ss << std::fixed << std::setprecision(2) << value << " m/s";
-            rightSpeedText->text = ss.str();
-            rightSpeedText->color = value >= 2.0f ? _goodColor : _noColor;
+        if (!rightSpeedText)
+        {
+            return;
         }
+
+        std::stringstream ss;
+        ss << std::fixed << std::setprecision(2) << value << " m/s";
+        rightSpeedText->text = ss.str();
+        rightSpeedText->color = value >= 2.0f ? _goodColor : _noColor;
     }
 
     void MainImberPanelView::set_didParse(bool value)
@@ -91,7 +99,7 @@ namespace ScoreSaber::ReplaySystem::UI
     void MainImberPanelView::set_timeSync(float value)
     {
         _timeSync = Mathf::Approximately(_initialTime, value) ? _initialTime : value;
-        if (DidTimeSyncChange != nullptr)
+        if (DidTimeSyncChange)
         {
             DidTimeSyncChange(_timeSync);
         }
@@ -125,7 +133,7 @@ namespace ScoreSaber::ReplaySystem::UI
     void MainImberPanelView::set_location(StringW value)
     {
         _location = value;
-        if (DidPositionPreviewChange != nullptr)
+        if (DidPositionPreviewChange)
         {
             DidPositionPreviewChange(_location);
         }
@@ -195,7 +203,7 @@ namespace ScoreSaber::ReplaySystem::UI
         int positionTabIndex = 2;
         if (_lastTab == 2 || selected == 2)
         {
-            if (DidPositionTabVisibilityChange != nullptr)
+            if (DidPositionTabVisibilityChange)
             {
                 DidPositionTabVisibilityChange(selected == positionTabIndex);
             }
@@ -205,7 +213,7 @@ namespace ScoreSaber::ReplaySystem::UI
 
     void MainImberPanelView::SwitchHand(XR::XRNode xrNode)
     {
-        if (HandDidSwitchEvent != nullptr)
+        if (HandDidSwitchEvent)
         {
             HandDidSwitchEvent(xrNode);
         }
@@ -213,7 +221,7 @@ namespace ScoreSaber::ReplaySystem::UI
 
     void MainImberPanelView::PausePlay()
     {
-        if (DidClickPausePlay != nullptr)
+        if (DidClickPausePlay)
         {
             DidClickPausePlay();
         }
@@ -221,7 +229,7 @@ namespace ScoreSaber::ReplaySystem::UI
 
     void MainImberPanelView::Restart()
     {
-        if (DidClickRestart != nullptr)
+        if (DidClickRestart)
         {
             DidClickRestart();
         }
@@ -229,7 +237,7 @@ namespace ScoreSaber::ReplaySystem::UI
 
     void MainImberPanelView::Loop()
     {
-        if (DidClickLoop != nullptr)
+        if (DidClickLoop)
         {
             DidClickLoop();
         }
@@ -247,7 +255,7 @@ namespace ScoreSaber::ReplaySystem::UI
 
     void MainImberPanelView::RequestDismiss()
     {
-        if (DidChangeVisiblity != nullptr)
+        if (DidChangeVisiblity)
         {
             DidChangeVisiblity(false);
         }
@@ -260,7 +268,7 @@ namespace ScoreSaber::ReplaySystem::UI
 
     void MainImberPanelView::Jump()
     {
-        if (DidPositionJump != nullptr)
+        if (DidPositionJump)
         {
             DidPositionJump();
         }

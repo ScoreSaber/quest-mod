@@ -60,7 +60,7 @@ namespace ScoreSaber::UI::Other
             co_return;
 
         auto profileService = BSML::Helpers::GetDiContainer()->TryResolve<ScoreSaber::Features::Players::Services::PlayerProfileService*>();
-        if (profileService == nullptr)
+        if (!profileService)
         {
             co_return;
         }
@@ -291,13 +291,15 @@ namespace ScoreSaber::UI::Other
         }
 
         auto sprite = ScoreSaber::Core::Presentation::PlayerPresentation::GetCrownSprite(crown.image);
-        prefixImage->gameObject->SetActive(sprite != nullptr);
-        prefixHoverHint->enabled = sprite != nullptr;
-        if (sprite != nullptr)
+        prefixImage->gameObject->SetActive(sprite);
+        prefixHoverHint->enabled = sprite;
+        if (!sprite)
         {
-            prefixImage->sprite = sprite;
-            prefixHoverHint->text = crown.description;
+            return;
         }
+
+        prefixImage->sprite = sprite;
+        prefixHoverHint->text = crown.description;
     }
 
     void PlayerProfileModal::ApplyProfileFont(ProfileDetailData const& player)
@@ -308,7 +310,7 @@ namespace ScoreSaber::UI::Other
         }
 
         auto materials = BSML::Helpers::GetDiContainer()->TryResolve<ScoreSaber::Core::Presentation::ScoreSaberUIMaterials*>();
-        if (materials == nullptr)
+        if (!materials)
         {
             return;
         }
@@ -337,7 +339,7 @@ namespace ScoreSaber::UI::Other
         }
 
         auto materials = BSML::Helpers::GetDiContainer()->TryResolve<ScoreSaber::Core::Presentation::ScoreSaberUIMaterials*>();
-        if (materials == nullptr)
+        if (!materials)
         {
             return;
         }

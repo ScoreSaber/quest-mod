@@ -180,7 +180,7 @@ namespace ScoreSaber::Data::Private::ReplayExtensionPayloads
 
     bool HasFileExtensions(const ReplayFile& file)
     {
-        return (file.metadata != nullptr && (HasPlaySettings(*file.metadata) || file.metadata->ControllerOffsets.has_value())) ||
+        return (file.metadata && (HasPlaySettings(*file.metadata) || file.metadata->ControllerOffsets.has_value())) ||
                !file.pauseKeyframes.empty() ||
                !file.wallKeyframes.empty() ||
                !file.hsvConfig.empty();
@@ -189,7 +189,7 @@ namespace ScoreSaber::Data::Private::ReplayExtensionPayloads
     std::vector<ReplayExtensionEntry> CreateFileExtensions(const ReplayFile& file)
     {
         vector<ReplayExtensionEntry> entries;
-        if (file.metadata != nullptr)
+        if (file.metadata)
         {
             entries = CreateStartExtensions(*file.metadata, file.hsvConfig);
         }

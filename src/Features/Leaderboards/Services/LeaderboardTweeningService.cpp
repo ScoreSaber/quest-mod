@@ -38,7 +38,7 @@ namespace ScoreSaber::Features::Leaderboards::Services
         CanvasGroup* GetOrAddCanvasGroup(RectTransform* transform)
         {
             auto canvasGroup = transform->GetComponent<CanvasGroup*>();
-            if (canvasGroup == nullptr)
+            if (!canvasGroup)
             {
                 canvasGroup = transform->gameObject->AddComponent<CanvasGroup*>();
             }
@@ -69,7 +69,7 @@ namespace ScoreSaber::Features::Leaderboards::Services
 
     void LeaderboardTweeningService::CreateImageViewFade(const std::string& id, float from, float to, float duration, HMUI::ImageView* imageView)
     {
-        if (imageView == nullptr)
+        if (!imageView)
         {
             return;
         }
@@ -95,7 +95,7 @@ namespace ScoreSaber::Features::Leaderboards::Services
     void LeaderboardTweeningService::CreatePromptTween(const std::string& id, float from, float to, float duration, float delay, RectTransform* promptRoot, float hiddenY, float visibleY,
                                                        std::function<void()> onCompleted)
     {
-        if (promptRoot == nullptr)
+        if (!promptRoot)
         {
             return;
         }
@@ -141,7 +141,7 @@ namespace ScoreSaber::Features::Leaderboards::Services
             auto onKilled = tween->onKilled;
             tween->onKilled = nullptr;
             tween->Kill();
-            if (onKilled != nullptr)
+            if (onKilled)
             {
                 onKilled->Invoke();
             }
@@ -188,7 +188,7 @@ namespace ScoreSaber::Features::Leaderboards::Services
     {
         KillTween(id);
         _activeTweens[id] = tween;
-        _timeTweeningManager->AddTween(tween, owner != nullptr ? static_cast<System::Object*>(owner) : reinterpret_cast<System::Object*>(this), false);
+        _timeTweeningManager->AddTween(tween, owner ? static_cast<System::Object*>(owner) : reinterpret_cast<System::Object*>(this), false);
     }
 
     void LeaderboardTweeningService::ForgetTween(const std::string& id, Tweening::Tween* tween)

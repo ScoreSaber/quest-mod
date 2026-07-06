@@ -102,7 +102,7 @@ namespace ScoreSaber::ReplaySystem::Playback
         }
 
         auto animatorController = _comboUIController->_animator->get_runtimeAnimatorController();
-        if (animatorController != nullptr)
+        if (animatorController)
         {
             auto animationClips = animatorController->get_animationClips();
             for (auto clip : animationClips)
@@ -138,7 +138,7 @@ namespace ScoreSaber::ReplaySystem::Playback
         _comboController->_combo = combo;
         _comboController->_maxCombo = stats.highestCombo;
 
-        if (_comboController->comboDidChangeEvent != nullptr)
+        if (_comboController->comboDidChangeEvent)
         {
             _comboController->comboDidChangeEvent->Invoke(combo);
         }
@@ -157,7 +157,7 @@ namespace ScoreSaber::ReplaySystem::Playback
         {
             animator->ResetTrigger(comboLostId);
             animator->set_enabled(false);
-            if (_comboLostClip != nullptr)
+            if (_comboLostClip)
             {
                 // Mathf.Epsilon; avoids the cordl static-field accessor which collides across TUs at link time
                 _comboLostClip->SampleAnimation(animator->get_gameObject(), std::max(0.0f, _comboLostClip->get_length() - std::numeric_limits<float>::denorm_min()));

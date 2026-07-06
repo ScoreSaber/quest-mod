@@ -37,14 +37,14 @@ namespace ScoreSaber::ReplaySystem::UI
 
     void GameReplayUI::CreateReplayUI()
     {
-        if (_replayContext == nullptr)
+        if (!_replayContext)
         {
             ERROR("Cannot create replay UI without replay context");
             return;
         }
 
         auto beatmapLevel = _replayContext->GetBeatmapLevel();
-        if (beatmapLevel == nullptr)
+        if (!beatmapLevel)
         {
             ERROR("Cannot create replay UI without beatmap level");
             return;

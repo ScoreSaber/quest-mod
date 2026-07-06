@@ -59,7 +59,7 @@ namespace ScoreSaber::Services::ReplayService
         auto current = recorder.ptr();
         current->StopRecording();
         auto replay = current->ExportCurrentReplay();
-        if (replay == nullptr)
+        if (!replay)
         {
             ERROR("Skipping replay write because export returned no replay");
             CurrentSerializedReplay.clear();
@@ -85,7 +85,7 @@ namespace ScoreSaber::Services::ReplayService
             return std::nullopt;
         }
 
-        if (ReplaySerialized != nullptr)
+        if (ReplaySerialized)
             ReplaySerialized(CurrentSerializedReplay);
 
         return ReplaySerializationResult {CurrentSerializedReplay, failTime};
