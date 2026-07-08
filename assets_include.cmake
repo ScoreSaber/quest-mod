@@ -60,7 +60,7 @@ namespace IncludedAssets {
 if(EXISTS ${ASSETS_DIRECTORY})
     file(MAKE_DIRECTORY ${ASSET_BINARIES_DIRECTORY})
     file(MAKE_DIRECTORY ${PREPENDED_ASSETS_DIR})
-    file(GLOB ASSETS LIST_DIRECTORIES false ${ASSETS_DIRECTORY}/*)
+    file(GLOB ASSETS CONFIGURE_DEPENDS LIST_DIRECTORIES false ${ASSETS_DIRECTORY}/*)
 
     # Iterate through each file in the assets directory. TODO: This could be recursive
     foreach(FILE IN LISTS ASSETS)
