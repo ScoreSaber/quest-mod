@@ -4,7 +4,7 @@
 #include <System/Action.hpp>
 #include <custom-types/shared/delegate.hpp>
 
-// Credits to https://github.com/kodenamekrak/Cinema/blob/7cab615b4a0fa3e35c6ee3076334d25823718bd4/include/Util/DelegateHelper.hpp
+// Credits to github.com/kodenamekrak/Cinema/include/Util/DelegateHelper.hpp
 
 
 namespace DelegateHelper {

@@ -25,7 +25,7 @@ struct IncludedAsset {
         array->max_length = end - start - 33;
         *(end - 1)= '\\0';
     }
-    
+
     operator ArrayW<uint8_t>() const {
         init();
         return array;
@@ -34,7 +34,7 @@ struct IncludedAsset {
     operator std::string_view() const {
         return { reinterpret_cast<char*>(array->_values), array->get_Length() };
     }
-    
+
     operator std::span<uint8_t>() const {
         return { array->_values, array->get_Length() };
     }
@@ -60,7 +60,7 @@ namespace IncludedAssets {
 if(EXISTS ${ASSETS_DIRECTORY})
     file(MAKE_DIRECTORY ${ASSET_BINARIES_DIRECTORY})
     file(MAKE_DIRECTORY ${PREPENDED_ASSETS_DIR})
-    file(GLOB ASSETS LIST_DIRECTORIES false ${ASSETS_DIRECTORY}/*)
+    file(GLOB ASSETS CONFIGURE_DEPENDS LIST_DIRECTORIES false ${ASSETS_DIRECTORY}/*)
 
     # Iterate through each file in the assets directory. TODO: This could be recursive
     foreach(FILE IN LISTS ASSETS)

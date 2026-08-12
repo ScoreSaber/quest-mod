@@ -9,10 +9,12 @@
 #include <beatsaber-hook/shared/rapidjson/include/rapidjson/writer.h>
 #include <beatsaber-hook/shared/utils/utils-functions.h>
 
+#include <utility>
+
 namespace ScoreSaber::Data::Private {
 
     namespace Settings {
-        constexpr int currentVersion = 1;
+        constexpr int currentVersion = 5;
 
         int fileVersion;
         bool showLocalPlayerRank;
@@ -26,6 +28,14 @@ namespace ScoreSaber::Data::Private {
         bool hasOpenedReplayUI;
         bool leftHandedReplayUI;
         bool lockedReplayUIMode;
+        bool replayOverrideHandedness;
+        bool useRecordedPlayerSettings;
+        bool shareHsvProfiles;
+        bool publicLivePresenceOptOut;
+        bool liveChatOverlayEnabled;
+        bool liveChatOverlayGameplayEnabled;
+        float liveChatOverlayScale;
+        float liveChatOverlayTextScale;
         std::vector<SpectatorPoseRoot> spectatorPositions;
 
 
@@ -42,6 +52,14 @@ namespace ScoreSaber::Data::Private {
             hasOpenedReplayUI = false;
             leftHandedReplayUI = false;
             lockedReplayUIMode = false;
+            replayOverrideHandedness = false;
+            useRecordedPlayerSettings = true;
+            shareHsvProfiles = false;
+            publicLivePresenceOptOut = false;
+            liveChatOverlayEnabled = true;
+            liveChatOverlayGameplayEnabled = true;
+            liveChatOverlayScale = 1.15f;
+            liveChatOverlayTextScale = 1.25f;
             InitializeDefaultSpectatorPositions();
         }
 
@@ -54,6 +72,109 @@ namespace ScoreSaber::Data::Private {
             };
         }
 
+        const rapidjson::Value* FindSetting(const rapidjson::Value& object, const char* name) {
+            if (!object.IsObject()) {
+                return nullptr;
+            }
+
+            auto member = object.FindMember(name);
+            return member != object.MemberEnd() ? &member->value : nullptr;
+        }
+
+        bool ReadIntSetting(const rapidjson::Document& doc, const char* name, int& value) {
+            auto setting = FindSetting(doc, name);
+            if (!setting) {
+                return true;
+            }
+            if (!setting->IsInt()) {
+                ERROR("Invalid int setting: {:s}", name);
+                return false;
+            }
+
+            value = setting->GetInt();
+            return true;
+        }
+
+        bool ReadBoolSetting(const rapidjson::Document& doc, const char* name, bool& value) {
+            auto setting = FindSetting(doc, name);
+            if (!setting) {
+                return true;
+            }
+            if (!setting->IsBool()) {
+                ERROR("Invalid bool setting: {:s}", name);
+                return false;
+            }
+
+            value = setting->GetBool();
+            return true;
+        }
+
+        bool ReadFloatSetting(const rapidjson::Document& doc, const char* name, float& value) {
+            auto setting = FindSetting(doc, name);
+            if (!setting) {
+                return true;
+            }
+            if (!setting->IsNumber()) {
+                ERROR("Invalid float setting: {:s}", name);
+                return false;
+            }
+
+            value = setting->GetFloat();
+            return true;
+        }
+
+        bool ReadStringSetting(const rapidjson::Document& doc, const char* name, std::string& value) {
+            auto setting = FindSetting(doc, name);
+            if (!setting) {
+                return true;
+            }
+            if (!setting->IsString()) {
+                ERROR("Invalid string setting: {:s}", name);
+                return false;
+            }
+
+            value = setting->GetString();
+            return true;
+        }
+
+        bool ReadSpectatorPositions(const rapidjson::Document& doc) {
+            auto setting = FindSetting(doc, "spectatorPositions");
+            if (!setting) {
+                return true;
+            }
+            if (!setting->IsArray()) {
+                ERROR("Invalid spectatorPositions setting");
+                return false;
+            }
+
+            std::vector<SpectatorPoseRoot> parsedPositions;
+            for (auto&& position : setting->GetArray()) {
+                auto name = FindSetting(position, "name");
+                auto pose = FindSetting(position, "spectatorPose");
+                auto x = pose ? FindSetting(*pose, "x") : nullptr;
+                auto y = pose ? FindSetting(*pose, "y") : nullptr;
+                auto z = pose ? FindSetting(*pose, "z") : nullptr;
+
+                if (!name || !name->IsString() ||
+                    !x || !x->IsNumber() ||
+                    !y || !y->IsNumber() ||
+                    !z || !z->IsNumber()) {
+                    ERROR("Invalid spectator position setting");
+                    return false;
+                }
+
+                parsedPositions.emplace_back(SpectatorPose(x->GetFloat(), y->GetFloat(), z->GetFloat()), name->GetString());
+            }
+
+            if (parsedPositions.empty()) {
+                ERROR("No spectator positions in settings");
+                return false;
+            }
+
+            spectatorPositions = std::move(parsedPositions);
+            return true;
+        }
+
         void LoadSettings() {
             InitializeDefaults();
 
@@ -64,55 +185,40 @@ namespace ScoreSaber::Data::Private {
 
             rapidjson::Document doc;
             auto settings_file = readfile(Static::SETTINGS_PATH);
-            doc.Parse(settings_file.data());
+            doc.Parse(settings_file.data(), settings_file.size());
 
-            if (doc.HasMember("fileVersion"))
-                fileVersion = doc["fileVersion"].GetInt();
-
-            if (doc.HasMember("showLocalPlayerRank"))
-                showLocalPlayerRank = doc["showLocalPlayerRank"].GetBool();
-
-            if (doc.HasMember("showScorePP"))
-                showScorePP = doc["showScorePP"].GetBool();
-
-            if (doc.HasMember("showStatusText"))
-                showStatusText = doc["showStatusText"].GetBool();
-
-            if (doc.HasMember("saveLocalReplays"))
-                saveLocalReplays = doc["saveLocalReplays"].GetBool();
-
-            if (doc.HasMember("enableCountryLeaderboards"))
-                enableCountryLeaderboards = doc["enableCountryLeaderboards"].GetBool();
-
-            if (doc.HasMember("locationFilterMode"))
-                locationFilterMode = doc["locationFilterMode"].GetString();
-
-            if (doc.HasMember("hideNAScoresFromLeaderboard"))
-                hideNAScoresFromLeaderboard = doc["hideNAScoresFromLeaderboard"].GetBool();
-
-            if (doc.HasMember("hasClickedScoreSaberLogo"))
-                hasClickedScoreSaberLogo = doc["hasClickedScoreSaberLogo"].GetBool();
-
-            if (doc.HasMember("hasOpenedReplayUI"))
-                hasOpenedReplayUI = doc["hasOpenedReplayUI"].GetBool();
-
-            if (doc.HasMember("leftHandedReplayUI"))
-                leftHandedReplayUI = doc["leftHandedReplayUI"].GetBool();
-
-            if (doc.HasMember("lockedReplayUIMode"))
-                lockedReplayUIMode = doc["lockedReplayUIMode"].GetBool();
-
-            if (doc.HasMember("spectatorPositions")) {
-                spectatorPositions.clear();
-                for (auto &&position : doc["spectatorPositions"].GetArray()) {
-                    auto &&pose = position["spectatorPose"].GetObject();
-                    spectatorPositions.emplace_back(SpectatorPose(pose["x"].GetFloat(), pose["y"].GetFloat(), pose["z"].GetFloat()), position["name"].GetString());
-                }
+            if (doc.HasParseError() || !doc.IsObject()) {
+                ERROR("Invalid settings file, restoring defaults");
+                SaveSettings();
+                return;
             }
+
+            bool validSettings = true;
+            validSettings &= ReadIntSetting(doc, "fileVersion", fileVersion);
+            validSettings &= ReadBoolSetting(doc, "showLocalPlayerRank", showLocalPlayerRank);
+            validSettings &= ReadBoolSetting(doc, "showScorePP", showScorePP);
+            validSettings &= ReadBoolSetting(doc, "showStatusText", showStatusText);
+            validSettings &= ReadBoolSetting(doc, "saveLocalReplays", saveLocalReplays);
+            validSettings &= ReadBoolSetting(doc, "enableCountryLeaderboards", enableCountryLeaderboards);
+            validSettings &= ReadStringSetting(doc, "locationFilterMode", locationFilterMode);
+            validSettings &= ReadBoolSetting(doc, "hideNAScoresFromLeaderboard", hideNAScoresFromLeaderboard);
+            validSettings &= ReadBoolSetting(doc, "hasClickedScoreSaberLogo", hasClickedScoreSaberLogo);
+            validSettings &= ReadBoolSetting(doc, "hasOpenedReplayUI", hasOpenedReplayUI);
+            validSettings &= ReadBoolSetting(doc, "leftHandedReplayUI", leftHandedReplayUI);
+            validSettings &= ReadBoolSetting(doc, "lockedReplayUIMode", lockedReplayUIMode);
+            validSettings &= ReadBoolSetting(doc, "replayOverrideHandedness", replayOverrideHandedness);
+            validSettings &= ReadBoolSetting(doc, "useRecordedPlayerSettings", useRecordedPlayerSettings);
+            validSettings &= ReadBoolSetting(doc, "shareHsvProfiles", shareHsvProfiles);
+            validSettings &= ReadBoolSetting(doc, "publicLivePresenceOptOut", publicLivePresenceOptOut);
+            validSettings &= ReadBoolSetting(doc, "liveChatOverlayEnabled", liveChatOverlayEnabled);
+            validSettings &= ReadBoolSetting(doc, "liveChatOverlayGameplayEnabled", liveChatOverlayGameplayEnabled);
+            validSettings &= ReadFloatSetting(doc, "liveChatOverlayScale", liveChatOverlayScale);
+            validSettings &= ReadFloatSetting(doc, "liveChatOverlayTextScale", liveChatOverlayTextScale);
+            validSettings &= ReadSpectatorPositions(doc);
 
             if (spectatorPositions.empty()) InitializeDefaultSpectatorPositions(); // make sure we always have some spectator positions
 
-            if (fileVersion < currentVersion) {
+            if (!validSettings || fileVersion < currentVersion) {
                 // add settings upgrade code here once needed
                 SaveSettings();
             }
@@ -151,6 +257,22 @@ namespace ScoreSaber::Data::Private {
             writer.Bool(leftHandedReplayUI);
             writer.String("lockedReplayUIMode");
             writer.Bool(lockedReplayUIMode);
+            writer.String("replayOverrideHandedness");
+            writer.Bool(replayOverrideHandedness);
+            writer.String("useRecordedPlayerSettings");
+            writer.Bool(useRecordedPlayerSettings);
+            writer.String("shareHsvProfiles");
+            writer.Bool(shareHsvProfiles);
+            writer.String("publicLivePresenceOptOut");
+            writer.Bool(publicLivePresenceOptOut);
+            writer.String("liveChatOverlayEnabled");
+            writer.Bool(liveChatOverlayEnabled);
+            writer.String("liveChatOverlayGameplayEnabled");
+            writer.Bool(liveChatOverlayGameplayEnabled);
+            writer.String("liveChatOverlayScale");
+            writer.Double(liveChatOverlayScale);
+            writer.String("liveChatOverlayTextScale");
+            writer.Double(liveChatOverlayTextScale);
             writer.String("spectatorPositions");
             writer.StartArray();
             for (auto position : spectatorPositions) {
@@ -175,7 +297,9 @@ namespace ScoreSaber::Data::Private {
             
             assert(writer.IsComplete());
 
-            writefile(Static::SETTINGS_PATH, s.GetString());
+            if (!writefile(Static::SETTINGS_PATH, s.GetString())) {
+                ERROR("Failed to write settings");
+            }
         }
     }
 

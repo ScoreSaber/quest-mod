@@ -3,6 +3,12 @@ name: Build and release
 env:
    module_id: scoresaber
    qmodName: ScoreSaber
+   CCACHE_BASEDIR: ${{ github.workspace }}
+   CCACHE_COMPILERCHECK: content
+   CCACHE_DIR: /home/runner/.cache/ccache
+   CCACHE_MAXSIZE: 2G
+   CCACHE_NOHASHDIR: "true"
+   SCORESABER_COMPILER_CACHE: ccache
 
 on:
    workflow_dispatch:
@@ -10,7 +16,12 @@ on:
          version:
             description: "Release version, without the v prefix"
             required: true
-            default: "3.4.0"
+            default: "3.4.1"
+         release:
+            description: "Register and publish a GitHub release"
+            required: true
+            type: boolean
+            default: true
          prerelease:
             description: "Mark the GitHub release as a prerelease"
             required: true
@@ -60,6 +71,28 @@ jobs:
               echo "$ANDROID_NDK_LATEST_HOME" > "${GITHUB_WORKSPACE}/ndkpath.txt"
               cat "${GITHUB_WORKSPACE}/ndkpath.txt"
 
+         - name: Install compiler cache
+           run: |
+              if ! command -v ccache >/dev/null 2>&1; then
+                 sudo apt-get update
+                 sudo apt-get install -y ccache
+              fi
+              ccache --version
+
+         - name: Compiler Cache
+           uses: actions/cache@v4
+           with:
+              path: ${{ env.CCACHE_DIR }}
+              key: ${{ runner.os }}-compiler-cache-${{ github.ref_name }}-${{ hashFiles('qpm.json', 'CMakeLists.txt', 'assets_include.cmake', 'extern.cmake', 'qpm_defines.cmake', 'ndkpath.txt') }}
+              restore-keys: |
+                 ${{ runner.os }}-compiler-cache-${{ github.ref_name }}-
+
+         - name: Configure compiler cache
+           run: |
+              mkdir -p "$CCACHE_DIR"
+              ccache --set-config=max_size="$CCACHE_MAXSIZE"
+              ccache --zero-stats
+
          - name: QPM Dependencies Cache
            id: cache-qpm-deps
            uses: actions/cache@v4
@@ -105,7 +138,7 @@ jobs:
               supported_versions=$(jq -cn \
                  --arg gameVersion "$game_version" \
                  --arg uploadVersionHash "$upload_version_hash" \
-                 '[{ gameVersion: $gameVersion, uploadVersionHash: $uploadVersionHash }]')
+                 '[{ gameVersion: $gameVersion, uploadVersionHash: $uploadVersionHash, platform: "quest" }]')
 
               echo "Plugin Version: $plugin_version"
               echo "Game Version: $game_version"
@@ -118,6 +151,7 @@ jobs:
               echo "supported_versions=$supported_versions" >> "$GITHUB_OUTPUT"
 
          - name: Register official build
+           if: inputs.release
            id: official-build
            shell: pwsh
            run: |
@@ -133,6 +167,7 @@ jobs:
                 pluginVersion = "${{ steps.build-metadata.outputs.plugin_version }}"
                 gameVersion = "${{ steps.build-metadata.outputs.game_version }}"
                 uploadVersionHash = "${{ steps.build-metadata.outputs.upload_version_hash }}"
+                platform = "quest"
                 supportedVersions = $supportedVersions
                 protocolVersion = 2
                 commitSha = "${{ github.sha }}"
@@ -160,6 +195,7 @@ jobs:
               cd "${GITHUB_WORKSPACE}"
               pwsh -Command ./scripts/build.ps1
               qpm qmod manifest
+              ccache --show-stats
 
          - name: Create qmod
            run: |
@@ -188,6 +224,7 @@ jobs:
               if-no-files-found: error
 
          - name: Release
+           if: inputs.release
            uses: softprops/action-gh-release@v2
            with:
               tag_name: v${{ inputs.version }}

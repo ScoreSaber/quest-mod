@@ -4,7 +4,18 @@ ScoreSaber implementation for Quest.
 
 Currently should be almost 1:1 to the PC version of ScoreSaber, though some features are missing / different which can be seen [here](https://github.com/ScoreSaber/ScoreSaber-Quest/issues?q=is%3Aissue+is%3Aopen+label%3Afeature-parity)
 
-If you are a user looking to install ScoreSaber on their Quest, please do not use the `qmod` in the Releases section of this page, this will not work as it is missing the generated authentication code needed for ScoreSaber to work. **Instead please [click here](https://scoresaber.com/quest) for a guided installation process.**
+If you are a user looking to install ScoreSaber on Quest, download the latest official `.qmod` from GitHub Releases.
+
+## Building
+
+Requires [QPM](https://github.com/QuestPackageManager/QPM.CLI), CMake, Ninja, and an Android NDK (write its path into `ndkpath.txt` in the repo root).
+
+```sh
+qpm restore   # fetch dependencies into extern/
+qpm s build   # configure + build into build/
+```
+
+To package a `.qmod`: `qpm qmod build`, then `pwsh ./scripts/createqmod.ps1 ScoreSaber`. Note that locally built qmods will not authenticate with ScoreSaber unless official or development upload-trust metadata is provided.
 
 ## Credits
 

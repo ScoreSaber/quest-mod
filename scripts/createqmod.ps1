@@ -34,6 +34,13 @@ if ((-not ($cover -eq "./")) -and (Test-Path $cover)) {
     $filelist += ,$cover
 }
 
+foreach ($fileCopy in $modJson.fileCopies) {
+    $path = "./" + $fileCopy.name
+    if (Test-Path $path) {
+        $filelist += $path
+    }
+}
+
 foreach ($mod in $modJson.modFiles) {
     $path = "./build/" + $mod
     if (-not (Test-Path $path)) {

@@ -1,7 +1,11 @@
 #include "Utils/WebUtils.hpp"
 
+#include "assets.hpp"
 #include <iomanip>
+#include <mutex>
 #include <sstream>
+#include <string_view>
+#include <tuple>
 
 #include <System/Action.hpp>
 #include <UnityEngine/Networking/DownloadHandler.hpp>
@@ -12,13 +16,13 @@
 #include <UnityEngine/Color32.hpp>
 #include <UnityEngine/SpriteMeshType.hpp>
 #include <UnityEngine/Texture2D.hpp>
+#include "Utils/AsyncUtils.hpp"
 #include "Utils/StringUtils.hpp"
 #include <custom-types/shared/delegate.hpp>
 #include <gif-lib/shared/gif_lib.h>
 #include <libcurl/shared/curl.h>
 #include <libcurl/shared/easy.h>
 #include "logging.hpp"
-#include <tuple>
 
 // #include "gif_read.h"
 
@@ -74,44 +78,49 @@ struct Gif
 
     Texture2D* get_frame(int idx)
     {
-        if (!gif || idx > get_length())
+        if (!gif || idx < 0 || idx >= get_length())
             return nullptr;
 
         GifColorType* color;
-        SavedImage* frame;
         ExtensionBlock* ext = 0;
-        GifImageDesc* frameInfo;
-        ColorMapObject* colorMap;
         int x, y, j, loc;
 
-        frame = &(gif->SavedImages[idx]);
+        SavedImage* frame = &(gif->SavedImages[idx]);
+        GifImageDesc* frameInfo = &(frame->ImageDesc);
+        ColorMapObject* colorMap = frameInfo->ColorMap ? frameInfo->ColorMap : gif->SColorMap;
 
-        frameInfo = &(frame->ImageDesc);
+        // hostile gifs can omit colormaps or raster data entirely
+        if (!colorMap || !colorMap->Colors || colorMap->ColorCount <= 0 || !frame->RasterBits)
+            return nullptr;
 
-        if (frameInfo->ColorMap)
-        {
-            colorMap = frameInfo->ColorMap;
-        }
-        else
-        {
-            colorMap = gif->SColorMap;
-        }
+        // entire texture size;
+        int width = get_width();
+        int height = get_height();
+
+        // avatar-sized sanity cap; also keeps all offset math far from int overflow
+        constexpr long long MaxGifPixels = 4096LL * 4096LL;
+        if (width <= 0 || height <= 0 || (long long)width * (long long)height > MaxGifPixels)
+            return nullptr;
+
+        // a frame must fit entirely inside the canvas or the pixel writes go oob
+        if (frameInfo->Left < 0 || frameInfo->Top < 0 || frameInfo->Width <= 0 || frameInfo->Height <= 0 ||
+            frameInfo->Left + frameInfo->Width > width || frameInfo->Top + frameInfo->Height > height)
+            return nullptr;
 
         for (j = 0; j < frame->ExtensionBlockCount; ++j)
         {
-            if (frame->ExtensionBlocks[j].Function == GRAPHICS_EXT_FUNC_CODE)
+            if (frame->ExtensionBlocks[j].Function == GRAPHICS_EXT_FUNC_CODE && frame->ExtensionBlocks[j].ByteCount >= 4)
             {
                 ext = &(frame->ExtensionBlocks[j]);
                 break;
             }
         }
 
-        // entire texture size;
-        int width = get_width();
-        int height = get_height();
         auto texture = Texture2D::New_ctor(width, height);
         // entire texture
         auto pixelData = texture->GetPixels32();
+        if (!pixelData)
+            return nullptr;
         // top -> top + height
 
         // left -> left + width
@@ -124,12 +133,17 @@ struct Gif
             for (x = 0; x < frameInfo->Width; ++x)
             {
                 loc = y * frameInfo->Width + x;
-                if (ext && frame->RasterBits[loc] == ext->Bytes[3] && ext->Bytes[0])
+                int colorIdx = frame->RasterBits[loc];
+                if (ext && colorIdx == ext->Bytes[3] && ext->Bytes[0])
                 {
                     continue;
                 }
+                if (colorIdx >= colorMap->ColorCount)
+                {
+                    continue; // hostile palette index: skip pixel instead of oob read
+                }
 
-                color = &colorMap->Colors[frame->RasterBits[loc]];
+                color = &colorMap->Colors[colorIdx];
                 long locWithinFrame = (frameInfo->Height - y - 1) * frameInfo->Width + x + pixelDataOffset;
                 pixelData->_values[locWithinFrame]._ctor(color->Red, color->Green, color->Blue, 0xff);
             }
@@ -183,7 +197,30 @@ namespace WebUtils
 {
     // https://stackoverflow.com/a/55660581
 
-    std::string cookie;
+    std::mutex cookieMutex;
+    std::string cookie; // guarded by cookieMutex
+
+    static std::string GetCookie()
+    {
+        std::lock_guard<std::mutex> lock(cookieMutex);
+        return cookie;
+    }
+
+    void FinishAsyncRequest(std::function<void(long, std::string)> finished, long responseCode, std::string response, bool pureCppCallback)
+    {
+        if (!finished)
+            return;
+
+        if (pureCppCallback)
+        {
+            finished(responseCode, std::move(response));
+            return;
+        }
+
+        ScoreSaber::Utils::Async::Main([finished = std::move(finished), responseCode, response = std::move(response)] {
+            finished(responseCode, response);
+        });
+    }
 
     std::string query_encode(const std::string& s)
     {
@@ -202,7 +239,7 @@ namespace WebUtils
             {
                 ret += ch;
             }
-            else if ((ch == '%') && IS_HEXDIG(s[i + 0]) && IS_HEXDIG(s[i + 1]))
+            else if ((ch == '%') && i + 1 < s.size() && IS_HEXDIG(s[i + 0]) && IS_HEXDIG(s[i + 1]))
             {
                 ret += s.substr(i - 1, 3);
                 i += 2;
@@ -295,24 +332,52 @@ namespace WebUtils
         {
             replace(header, "Set-Cookie: ", "");
             header = split(header, ';')[0];
+            std::lock_guard<std::mutex> lock(cookieMutex);
             cookie = header;
         }
         return numbytes;
     }
 
+    // shared hardening for every curl easy handle: verify tls against the
+    // bundled mozilla ca store and keep redirects bounded + https-only
+    void ApplyTransportOptions(CURL* curl)
+    {
+        static const std::string_view caBundle = IncludedAssets::cacert_pem;
+        static const curl_blob caBlob = {
+            const_cast<char*>(caBundle.data()),
+            caBundle.size(),
+            CURL_BLOB_NOCOPY,
+        };
+        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_setopt(curl, CURLOPT_CAINFO_BLOB, const_cast<curl_blob*>(&caBlob));
+        curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 10L);
+        curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "https");
+    }
+
     std::tuple<long, std::string> GetSync(std::string url, long timeout)
+    {
+        return GetSync(url, timeout, {});
+    }
+
+    std::tuple<long, std::string> GetSync(std::string url, long timeout, const std::vector<std::string>& requestHeaders)
     {
         std::string val;
         // Init curl
         auto* curl = curl_easy_init();
         struct curl_slist* headers = NULL;
         headers = curl_slist_append(headers, "Accept: */*");
+        for (auto& header : requestHeaders)
+        {
+            headers = curl_slist_append(headers, header.c_str());
+        }
 
         curl_easy_setopt(curl, CURLOPT_COOKIEFILE, "");
 
-        if (!cookie.empty())
+        std::string requestCookie = GetCookie();
+        if (!requestCookie.empty())
         {
-            curl_easy_setopt(curl, CURLOPT_COOKIE, cookie.c_str());
+            curl_easy_setopt(curl, CURLOPT_COOKIE, requestCookie.c_str());
         }
         // Set headers
         curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
@@ -332,9 +397,7 @@ namespace WebUtils
         long httpCode(0);
         curl_easy_setopt(curl, CURLOPT_WRITEDATA, &val);
         curl_easy_setopt(curl, CURLOPT_USERAGENT, USER_AGENT);
-        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, false);
-
-        curl_easy_setopt(curl, CURLOPT_VERBOSE, 1L);
+        ApplyTransportOptions(curl);
 
         auto res = curl_easy_perform(curl);
         /* Check for errors */
@@ -344,6 +407,7 @@ namespace WebUtils
         }
         curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &httpCode);
         curl_easy_cleanup(curl);
+        curl_slist_free_all(headers);
 
         return std::make_tuple(httpCode, val);
     }
@@ -356,61 +420,49 @@ namespace WebUtils
     void GetAsync(std::string url, long timeout, std::function<void(long, std::string)> finished, bool pureCppCallback)
     {
         if (pureCppCallback) {
-            std::thread([url, timeout, finished]() {
+            ScoreSaber::Utils::Async::RunCpp([url = std::move(url), timeout, finished = std::move(finished)]() mutable {
                 auto [responseCode, response] = GetSync(url, timeout);
-                finished(responseCode, response);
-            }).detach();
+                FinishAsyncRequest(std::move(finished), responseCode, std::move(response), true);
+            });
         } else {
-            il2cpp_utils::il2cpp_aware_thread([url, timeout, finished]() {
+            ScoreSaber::Utils::Async::Run([url = std::move(url), timeout, finished = std::move(finished)] {
                 auto [responseCode, response] = GetSync(url, timeout);
-                finished(responseCode, response);
-            }).detach();
+                FinishAsyncRequest(finished, responseCode, std::move(response), false);
+            });
         }
     }
 
-    std::tuple<long, std::string> PostSync(std::string url, std::string postData, long timeout)
+    std::tuple<long, std::string> PostJsonSync(std::string url, std::string jsonData, long timeout)
     {
         std::string val;
-        // Init curl
         auto* curl = curl_easy_init();
         struct curl_slist* headers = NULL;
-        headers = curl_slist_append(headers, "Accept: */*");
-        headers = curl_slist_append(headers, "Content-Type: application/x-www-form-urlencoded");
-        // headers = curl_slist_append(headers, "Authorization: 87f0b8e55aad995e96288e0cab45dc73");
+        headers = curl_slist_append(headers, "Accept: application/json");
+        headers = curl_slist_append(headers, "Content-Type: application/json");
 
         curl_easy_setopt(curl, CURLOPT_COOKIEFILE, "");
 
-        if (!cookie.empty())
+        std::string requestCookie = GetCookie();
+        if (!requestCookie.empty())
         {
-            curl_easy_setopt(curl, CURLOPT_COOKIE, cookie.c_str());
+            curl_easy_setopt(curl, CURLOPT_COOKIE, requestCookie.c_str());
         }
 
-        // Set headers
         curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
         curl_easy_setopt(curl, CURLOPT_URL, query_encode(url).c_str());
-
-        // Don't wait forever, time out after TIMEOUT seconds.
         curl_easy_setopt(curl, CURLOPT_TIMEOUT, timeout);
-
-        // Follow HTTP redirects if necessary.
         curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
-
-        // curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "GET");
         curl_easy_setopt(curl, CURLOPT_POST, 1);
-        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, postData.c_str());
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, jsonData.c_str());
         curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, CurlWrite_CallbackFunc_StdString);
 
         long httpCode(0);
         curl_easy_setopt(curl, CURLOPT_WRITEDATA, &val);
         curl_easy_setopt(curl, CURLOPT_USERAGENT, USER_AGENT);
-        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, false);
+        ApplyTransportOptions(curl);
         curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, hdf);
 
-        curl_easy_setopt(curl, CURLOPT_VERBOSE, 1L);
-
         auto res = curl_easy_perform(curl);
-
-        /* Check for errors */
         if (res != CURLE_OK)
         {
             CRITICAL("curl_easy_perform() failed: {:d}: {:s}", (int)res, curl_easy_strerror(res));
@@ -418,26 +470,12 @@ namespace WebUtils
 
         curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &httpCode);
         curl_easy_cleanup(curl);
+        curl_slist_free_all(headers);
 
         return std::make_tuple(httpCode, val);
     }
 
-    void PostAsync(std::string url, std::string postData, long timeout, std::function<void(long, std::string)> finished, bool pureCppCallback)
-    {
-        if (pureCppCallback) {
-            std::thread([url, postData, timeout, finished]() {
-                auto [responseCode, response] = PostSync(url, postData, timeout);
-                finished(responseCode, response);
-            }).detach();
-        } else {
-            il2cpp_utils::il2cpp_aware_thread([url, postData, timeout, finished]() {
-                auto [responseCode, response] = PostSync(url, postData, timeout);
-                finished(responseCode, response);
-            }).detach();
-        }
-    }
-
-    std::tuple<long, std::string> PostWithReplaySync(std::string url, const std::vector<char>& replayData, std::string postData, long timeout)
+    std::tuple<long, std::string> PostWithReplaySync(std::string url, const std::vector<char>& replayData, std::string postData, long timeout, const std::vector<std::string>& requestHeaders)
     {
         std::string val;
         // Init curl
@@ -445,13 +483,15 @@ namespace WebUtils
 
         struct curl_slist* headers = NULL;
         headers = curl_slist_append(headers, "Accept: */*");
-        headers = curl_slist_append(headers, "Content-Type: multipart/form-data");
+        for (const std::string& requestHeader : requestHeaders)
+            headers = curl_slist_append(headers, requestHeader.c_str());
 
         curl_easy_setopt(curl, CURLOPT_COOKIEFILE, "");
 
-        if (!cookie.empty())
+        std::string requestCookie = GetCookie();
+        if (!requestCookie.empty())
         {
-            curl_easy_setopt(curl, CURLOPT_COOKIE, cookie.c_str());
+            curl_easy_setopt(curl, CURLOPT_COOKIE, requestCookie.c_str());
         }
 
         // Set headers
@@ -487,10 +527,8 @@ namespace WebUtils
         long httpCode(0);
         curl_easy_setopt(curl, CURLOPT_WRITEDATA, &val);
         curl_easy_setopt(curl, CURLOPT_USERAGENT, USER_AGENT);
-        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, false);
+        ApplyTransportOptions(curl);
         curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, hdf);
-
-        curl_easy_setopt(curl, CURLOPT_VERBOSE, 1L);
 
         auto res = curl_easy_perform(curl);
 
@@ -503,17 +541,9 @@ namespace WebUtils
         curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &httpCode);
         curl_easy_cleanup(curl);
         curl_mime_free(mime);
+        curl_slist_free_all(headers);
 
         return std::make_tuple(httpCode, val);
-    }
-
-    // intentionally copy replayData so we don't accidentally access something in a thread-unsafe manner
-    void PostWithReplayAsync(std::string url, const std::vector<char> replayData, std::string postData, long timeout, std::function<void(long, std::string)> finished)
-    {
-        il2cpp_utils::il2cpp_aware_thread([url, replayData, postData, timeout, finished] {
-            auto [responseCode, response] = PostWithReplaySync(url, replayData, postData, timeout);
-            finished(responseCode, response);
-        }).detach();
     }
 
     long DownloadReplaySync(std::string url, std::vector<char>& replayData, long timeout)
@@ -524,9 +554,10 @@ namespace WebUtils
         headers = curl_slist_append(headers, "Accept: */*");
 
         curl_easy_setopt(curl, CURLOPT_COOKIEFILE, "");
-        if (!cookie.empty())
+        std::string requestCookie = GetCookie();
+        if (!requestCookie.empty())
         {
-            curl_easy_setopt(curl, CURLOPT_COOKIE, cookie.c_str());
+            curl_easy_setopt(curl, CURLOPT_COOKIE, requestCookie.c_str());
         }
         // Set headers
         curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
@@ -545,9 +576,7 @@ namespace WebUtils
         long httpCode(0);
         curl_easy_setopt(curl, CURLOPT_WRITEDATA, &replayData);
         curl_easy_setopt(curl, CURLOPT_USERAGENT, USER_AGENT);
-        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, false);
-
-        curl_easy_setopt(curl, CURLOPT_VERBOSE, 1L);
+        ApplyTransportOptions(curl);
 
         auto res = curl_easy_perform(curl);
         /* Check for errors */
@@ -557,8 +586,48 @@ namespace WebUtils
         }
         curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &httpCode);
         curl_easy_cleanup(curl);
+        curl_slist_free_all(headers);
 
         return httpCode;
+    }
+
+    std::tuple<long, std::string> DownloadFileSync(std::string url, const std::string& filePath, long timeout, long stallSeconds)
+    {
+        FILE* file = fopen(filePath.c_str(), "wb");
+        if (!file)
+        {
+            return std::make_tuple(0L, std::string("failed to open download target file"));
+        }
+
+        auto* curl = curl_easy_init();
+        struct curl_slist* headers = NULL;
+        headers = curl_slist_append(headers, "Accept: */*");
+
+        curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+        curl_easy_setopt(curl, CURLOPT_URL, query_encode(url).c_str());
+        curl_easy_setopt(curl, CURLOPT_TIMEOUT, timeout);
+        curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, fwrite);
+        curl_easy_setopt(curl, CURLOPT_WRITEDATA, file);
+        curl_easy_setopt(curl, CURLOPT_USERAGENT, USER_AGENT);
+        // abort when fewer than 1 byte/s flows for stallSeconds
+        curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
+        curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, stallSeconds);
+        ApplyTransportOptions(curl);
+
+        auto res = curl_easy_perform(curl);
+        long httpCode(0);
+        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &httpCode);
+        curl_easy_cleanup(curl);
+        curl_slist_free_all(headers);
+        fclose(file);
+
+        std::string error;
+        if (res != CURLE_OK)
+        {
+            error = curl_easy_strerror(res);
+        }
+        return std::make_tuple(httpCode, error);
     }
 
     std::vector<unsigned char> Swap(std::vector<unsigned char> panda1, std::vector<unsigned char> panda2)
@@ -622,6 +691,16 @@ namespace WebUtils
         co_yield reinterpret_cast<System::Collections::IEnumerator*>(www->SendWebRequest());
         while(!www->isDone)
             co_yield nullptr;
+        if (www->result == UnityEngine::Networking::UnityWebRequest::Result::ProtocolError ||
+            www->result == UnityEngine::Networking::UnityWebRequest::Result::ConnectionError ||
+            !System::String::IsNullOrEmpty(www->error) ||
+            !www->downloadHandler)
+        {
+            INFO("Failed to download gif");
+            www->Dispose();
+            co_return;
+        }
+
         auto gifDataArr = www->downloadHandler->GetData();
         Gif gif(gifDataArr);
         int error = gif.Parse();
@@ -630,6 +709,13 @@ namespace WebUtils
         {
             co_yield nullptr;
             auto texture = gif.get_frame(0);
+            if (!texture)
+            {
+                INFO("Failed to read gif frame");
+                www->Dispose();
+                co_return;
+            }
+
             auto sprite = Sprite::Create(texture, Rect(0.0f, 0.0f, (float)gif.get_width(), (float)gif.get_height()), Vector2(0.5f, 0.5f), 1024.0f, 1u, SpriteMeshType::FullRect, Vector4(0.0f, 0.0f, 0.0f, 0.0f), false);
             out->set_sprite(sprite);
         }

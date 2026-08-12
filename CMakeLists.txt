@@ -4,6 +4,44 @@ include(qpm_defines.cmake)
 cmake_minimum_required(VERSION 3.22)
 project(${COMPILE_ID})
 
+macro(RECURSE_FILES return_list)
+    file(GLOB_RECURSE file_list CONFIGURE_DEPENDS ${ARGN})
+    list(REMOVE_DUPLICATES file_list)
+    set(${return_list} ${file_list})
+endmacro()
+
+set(SCORESABER_COMPILER_CACHE "$ENV{SCORESABER_COMPILER_CACHE}" CACHE STRING "Compiler cache to use: auto, off, ccache, sccache, or an executable path")
+if(SCORESABER_COMPILER_CACHE STREQUAL "")
+    set(SCORESABER_COMPILER_CACHE auto CACHE STRING "Compiler cache to use: auto, off, ccache, sccache, or an executable path" FORCE)
+endif()
+
+string(TOLOWER "${SCORESABER_COMPILER_CACHE}" SCORESABER_COMPILER_CACHE_MODE)
+unset(SCORESABER_COMPILER_CACHE_PROGRAM CACHE)
+if(SCORESABER_COMPILER_CACHE_MODE MATCHES "^(off|none|false|0)$")
+    unset(CMAKE_C_COMPILER_LAUNCHER CACHE)
+    unset(CMAKE_CXX_COMPILER_LAUNCHER CACHE)
+elseif(SCORESABER_COMPILER_CACHE_MODE STREQUAL "auto")
+    find_program(SCORESABER_COMPILER_CACHE_PROGRAM NAMES sccache ccache)
+else()
+    find_program(SCORESABER_COMPILER_CACHE_PROGRAM NAMES "${SCORESABER_COMPILER_CACHE}")
+    if(NOT SCORESABER_COMPILER_CACHE_PROGRAM AND EXISTS "${SCORESABER_COMPILER_CACHE}")
+        set(SCORESABER_COMPILER_CACHE_PROGRAM "${SCORESABER_COMPILER_CACHE}")
+    endif()
+
+    if(NOT SCORESABER_COMPILER_CACHE_PROGRAM)
+        message(FATAL_ERROR "requested compiler cache '${SCORESABER_COMPILER_CACHE}' was not found")
+    endif()
+endif()
+
+if(SCORESABER_COMPILER_CACHE_PROGRAM)
+    message(STATUS "Using compiler cache: ${SCORESABER_COMPILER_CACHE_PROGRAM}")
+    set(CMAKE_C_COMPILER_LAUNCHER "${SCORESABER_COMPILER_CACHE_PROGRAM}" CACHE FILEPATH "C compiler cache launcher" FORCE)
+    set(CMAKE_CXX_COMPILER_LAUNCHER "${SCORESABER_COMPILER_CACHE_PROGRAM}" CACHE FILEPATH "C++ compiler cache launcher" FORCE)
+else()
+    unset(CMAKE_C_COMPILER_LAUNCHER CACHE)
+    unset(CMAKE_CXX_COMPILER_LAUNCHER CACHE)
+endif()
+
 # export compile commands for significantly better intellisense
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
@@ -32,6 +70,27 @@ add_compile_options(-DNDEBUG)
 # compile definitions used
 add_compile_definitions(VERSION=\"${MOD_VERSION}\")
 add_compile_definitions(MOD_ID=\"${MOD_ID}\")
+
+foreach(upload_trust_var
+    ScoreSaberOfficialBuildId
+    ScoreSaberOfficialBuildCredential
+    ScoreSaberOfficialArtifactSha256
+    ScoreSaberDevelopmentUploadToken
+    ScoreSaberDevelopmentAuthNonce
+    ScoreSaberDevelopmentPlayerId
+    ScoreSaberDevelopmentPlayerName)
+    if(NOT DEFINED ${upload_trust_var})
+        set(${upload_trust_var} "$ENV{${upload_trust_var}}" CACHE STRING "ScoreSaber upload trust metadata")
+    endif()
+endforeach()
+
+add_compile_definitions(SCORESABER_OFFICIAL_BUILD_ID=\"${ScoreSaberOfficialBuildId}\")
+add_compile_definitions(SCORESABER_OFFICIAL_BUILD_CREDENTIAL=\"${ScoreSaberOfficialBuildCredential}\")
+add_compile_definitions(SCORESABER_OFFICIAL_ARTIFACT_SHA256=\"${ScoreSaberOfficialArtifactSha256}\")
+add_compile_definitions(SCORESABER_DEVELOPMENT_UPLOAD_TOKEN=\"${ScoreSaberDevelopmentUploadToken}\")
+add_compile_definitions(SCORESABER_DEVELOPMENT_AUTH_NONCE=\"${ScoreSaberDevelopmentAuthNonce}\")
+add_compile_definitions(SCORESABER_DEVELOPMENT_PLAYER_ID=\"${ScoreSaberDevelopmentPlayerId}\")
+add_compile_definitions(SCORESABER_DEVELOPMENT_PLAYER_NAME=\"${ScoreSaberDevelopmentPlayerName}\")
 
 # recursively get all src files
 RECURSE_FILES(cpp_file_list ${SOURCE_DIR}/*.cpp)

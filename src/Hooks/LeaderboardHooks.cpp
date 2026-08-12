@@ -7,6 +7,7 @@
 #include <GlobalNamespace/LeaderboardTableView.hpp>
 #include <GlobalNamespace/LoadingControl.hpp>
 #include <GlobalNamespace/PlatformLeaderboardViewController.hpp>
+#include <HMUI/IconSegmentedControl.hpp>
 #include <HMUI/SegmentedControl.hpp>
 #include <System/Guid.hpp>
 #include <System/String.hpp>
@@ -17,9 +18,12 @@
 #include <metacore/shared/game.hpp>
 
 #include "hooks.hpp"
-#include "UI/Other/ScoreSaberLeaderboardView.hpp"
-#include "Services/UploadService.hpp"
-#include "CustomTypes/Components/CellClicker.hpp"
+#include "Data/Private/Settings.hpp"
+#include "Features/Leaderboards/UI/ScoreSaberLeaderboardView.hpp"
+#include "Features/ScoreSubmission/Services/ScoreSubmissionService.hpp"
+#include "Features/Leaderboards/UI/Components/CellClicker.hpp"
+#include "Features/Leaderboards/Domain/ScoreSaberBeatmapKey.hpp"
+#include <algorithm>
 
 using namespace HMUI;
 using namespace UnityEngine;
@@ -37,11 +41,24 @@ MAKE_AUTO_HOOK_MATCH(
     GlobalNamespace::PlatformLeaderboardViewController* self,
     bool firstActivation, bool addedToHeirarchy, bool screenSystemEnabling)
 {
-    ScoreSaber::UI::Other::ScoreSaberLeaderboardView::EarlyDidActivate(self, firstActivation, addedToHeirarchy, screenSystemEnabling);
+    bool useScoreSaber = ScoreSaber::Utils::ScoreSaberBeatmapKey::IsSupported(self->_beatmapKey);
+    if (useScoreSaber)
+        ScoreSaber::UI::Other::ScoreSaberLeaderboardView::EarlyDidActivate(self, firstActivation, addedToHeirarchy, screenSystemEnabling);
+
     PlatformLeaderboardViewController_DidActivate(self, firstActivation, addedToHeirarchy, screenSystemEnabling);
-    ScoreSaber::UI::Other::ScoreSaberLeaderboardView::DidActivate(self, firstActivation, addedToHeirarchy, screenSystemEnabling);
-    auto segmentedControl = self->_scopeSegmentedControl.cast<SegmentedControl>();
-    segmentedControl->SelectCellWithNumber(_lastScopeIndex);
+
+    if (useScoreSaber) {
+        ScoreSaber::UI::Other::ScoreSaberLeaderboardView::DidActivate(self, firstActivation, addedToHeirarchy, screenSystemEnabling);
+        auto segmentedControl = self->_scopeSegmentedControl;
+        if (segmentedControl)
+        {
+            int cellCount = segmentedControl->_dataItems.size();
+            if (cellCount > 0)
+            {
+                segmentedControl->SelectCellWithNumber(std::clamp(_lastScopeIndex, 0, cellCount - 1));
+            }
+        }
+    }
 }
 
 MAKE_AUTO_HOOK_MATCH(
@@ -59,9 +76,18 @@ MAKE_AUTO_HOOK_MATCH(PlatformLeaderboardViewController_Refresh,
                      void, GlobalNamespace::PlatformLeaderboardViewController* self,
                      bool showLoadingIndicator, bool clear)
 {
+    if (!ScoreSaber::Utils::ScoreSaberBeatmapKey::IsSupported(self->_beatmapKey)) {
+        PlatformLeaderboardViewController_Refresh(self, showLoadingIndicator, clear);
+        return;
+    }
+
     for (auto holder : ScoreSaberLeaderboardView::_cellClickingImages) {
+        if (!holder || !holder.ptr() || !holder->gameObject) {
+            continue;
+        }
+
         CellClicker* existingCellClicker = holder->gameObject->GetComponent<CellClicker*>();
-        if (existingCellClicker != nullptr) {
+        if (existingCellClicker) {
             GameObject::Destroy(existingCellClicker);
         }
     }
@@ -79,6 +105,10 @@ MAKE_AUTO_HOOK_MATCH(PlatformLeaderboardViewController_Refresh,
 MAKE_AUTO_HOOK_MATCH(PlatformLeaderboardViewController_HandleScopeSegmentedControlDidSelectCell, &GlobalNamespace::PlatformLeaderboardViewController::HandleScopeSegmentedControlDidSelectCell, void,
                      PlatformLeaderboardViewController* self, SegmentedControl* segmentedControl, int cellNumber)
 {
+    if (!ScoreSaber::Utils::ScoreSaberBeatmapKey::IsSupported(self->_beatmapKey)) {
+        PlatformLeaderboardViewController_HandleScopeSegmentedControlDidSelectCell(self, segmentedControl, cellNumber);
+        return;
+    }
 
     bool filterAroundCountry = false;
     switch (cellNumber)
@@ -97,19 +127,23 @@ MAKE_AUTO_HOOK_MATCH(PlatformLeaderboardViewController_HandleScopeSegmentedContr
         }
         case 3: {
             self->setStaticF__scoresScope(PlatformLeaderboardsModel::ScoresScope::Global);
-            filterAroundCountry = true;
+            filterAroundCountry = ScoreSaber::Data::Private::Settings::enableCountryLeaderboards;
             break;
         }
     }
     _lastScopeIndex = cellNumber;
-    ScoreSaber::UI::Other::ScoreSaberLeaderboardView::ChangeScope(filterAroundCountry);
+    ScoreSaber::UI::Other::ScoreSaberLeaderboardView::ChangeScope(self->getStaticF__scoresScope(), filterAroundCountry);
 }
 
 MAKE_AUTO_HOOK_MATCH(StandardLevelScenesTransitionSetupDataSO_Finish, &GlobalNamespace::StandardLevelScenesTransitionSetupDataSO::Finish, void,
                      GlobalNamespace::StandardLevelScenesTransitionSetupDataSO* self,
                      GlobalNamespace::LevelCompletionResults* levelCompletionResults)
 {
-    ScoreSaber::Services::UploadService::Three(self, levelCompletionResults);
+    auto scoreSubmissionService = BSML::Helpers::GetDiContainer()->TryResolve<ScoreSaber::Features::ScoreSubmission::Services::ScoreSubmissionService*>();
+    if (scoreSubmissionService)
+    {
+        scoreSubmissionService->HandleStandardLevelFinished(self, levelCompletionResults);
+    }
     StandardLevelScenesTransitionSetupDataSO_Finish(self, levelCompletionResults);
 }
 
@@ -117,6 +151,10 @@ MAKE_AUTO_HOOK_MATCH(MultiplayerLevelScenesTransitionSetupDataSO_Finish, &Global
                      GlobalNamespace::MultiplayerLevelScenesTransitionSetupDataSO* self,
                      GlobalNamespace::MultiplayerResultsData* multiplayerResultsData)
 {
-    ScoreSaber::Services::UploadService::Four(self, multiplayerResultsData);
+    auto scoreSubmissionService = BSML::Helpers::GetDiContainer()->TryResolve<ScoreSaber::Features::ScoreSubmission::Services::ScoreSubmissionService*>();
+    if (scoreSubmissionService)
+    {
+        scoreSubmissionService->HandleMultiplayerLevelFinished(self, multiplayerResultsData);
+    }
     MultiplayerLevelScenesTransitionSetupDataSO_Finish(self, multiplayerResultsData);
 }

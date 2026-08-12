@@ -1,16 +1,17 @@
 #include "hooks.hpp"
 
-#include "CustomTypes/Components/CellClicker.hpp"
+#include "Features/Leaderboards/UI/Components/CellClicker.hpp"
 #include <GlobalNamespace/LeaderboardTableCell.hpp>
 #include <GlobalNamespace/LeaderboardTableView.hpp>
 #include <HMUI/TableCell.hpp>
 #include <HMUI/TableView.hpp>
 #include <TMPro/TextMeshPro.hpp>
 #include <TMPro/TextMeshProUGUI.hpp>
-#include "UI/Other/ScoreSaberLeaderboardView.hpp"
+#include "Features/Leaderboards/UI/ScoreSaberLeaderboardView.hpp"
 #include <UnityEngine/GameObject.hpp>
 #include <UnityEngine/RectTransform.hpp>
 #include <UnityEngine/UI/CanvasUpdate.hpp>
+#include <cstddef>
 
 using namespace GlobalNamespace;
 using namespace UnityEngine;
@@ -24,12 +25,10 @@ MAKE_AUTO_HOOK_MATCH(LeaderboardTableView_CellForIdx,
                      HMUI::TableView* tableView, int row)
 {
     HMUI::TableCell* tableCell = LeaderboardTableView_CellForIdx(self, tableView, row);
-    LeaderboardTableCell* cell = il2cpp_utils::cast<LeaderboardTableCell>(tableCell);
-
-    CellClicker* cellClicker = ScoreSaberLeaderboardView::_cellClickingImages[row]->gameObject->AddComponent<CellClicker*>();
-    cellClicker->onClick = std::bind(&LeaderboardScoreInfoButtonHandler::ShowScoreInfoModal, ScoreSaberLeaderboardView::leaderboardScoreInfoButtonHandler, std::placeholders::_1);
-    cellClicker->index = row;
-    cellClicker->seperator = cell->_separatorImage.cast<HMUI::ImageView>();
+    LeaderboardTableCell* cell = il2cpp_utils::try_cast<LeaderboardTableCell>(tableCell).value_or(nullptr);
+    if (!cell || !cell->_playerNameText || !cell->_playerNameText->rectTransform) {
+        return tableCell;
+    }
 
     if (!normalAnchor) {
         normalAnchor = cell->_playerNameText->rectTransform->anchoredPosition;
@@ -39,6 +38,24 @@ MAKE_AUTO_HOOK_MATCH(LeaderboardTableView_CellForIdx,
     cell->_playerNameText->rectTransform->anchoredPosition = Vector2(normalAnchor->x + 2.5f, 0.0f);
     cell->_playerNameText->Rebuild(UnityEngine::UI::CanvasUpdate::PreRender);
     cell->showSeparator = true;
+    if (cell->_separatorImage) {
+        cell->_separatorImage->gameObject->SetActive(true);
+        cell->_separatorImage->enabled = true;
+    }
+
+    if (row >= 0 && static_cast<std::size_t>(row) < ScoreSaberLeaderboardView::_cellClickingImages.size()) {
+        auto clickImage = ScoreSaberLeaderboardView::_cellClickingImages[static_cast<std::size_t>(row)];
+        if (!clickImage || !clickImage.ptr() || !clickImage->gameObject || !ScoreSaberLeaderboardView::leaderboardScoreInfoButtonHandler) {
+            return cell;
+        }
+
+        CellClicker* cellClicker = clickImage->gameObject->GetComponent<CellClicker*>();
+        if (!cellClicker) {
+            cellClicker = clickImage->gameObject->AddComponent<CellClicker*>();
+        }
+        cellClicker->Configure(row, cell->_separatorImage.cast<HMUI::ImageView>(),
+            std::bind(&LeaderboardScoreInfoButtonHandler::ShowScoreInfoModal, ScoreSaberLeaderboardView::leaderboardScoreInfoButtonHandler, std::placeholders::_1));
+    }
 
     return cell;
 }
