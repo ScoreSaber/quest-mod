@@ -52,9 +52,9 @@ jobs:
 
       steps:
          - name: Guard branch
-           if: github.ref != 'refs/heads/scoresaber-2'
+           if: github.ref != 'refs/heads/main'
            run: |
-              echo "This workflow is only intended to run from scoresaber-2."
+              echo "This workflow is only intended to run from main."
               echo "Selected ref: $GITHUB_REF"
               exit 1
 
