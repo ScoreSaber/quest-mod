@@ -16,7 +16,7 @@ on:
          version:
             description: "Release version, without the v prefix (base version when nightly is enabled)"
             required: true
-            default: "3.4.2"
+            default: "3.5.5"
          nightly:
             description: "Build as a nightly prerelease (appends -nightly.<date>.<sha> and forces prerelease)"
             required: true
@@ -51,9 +51,14 @@ concurrency:
    cancel-in-progress: false
 
 jobs:
-   build-release:
-      name: Build and release
+   prepare:
+      name: Prepare release
       runs-on: ubuntu-latest
+      outputs:
+         version: ${{ steps.release-config.outputs.version }}
+         release_name: ${{ steps.release-config.outputs.release_name }}
+         prerelease: ${{ steps.release-config.outputs.prerelease }}
+         make_latest: ${{ steps.release-config.outputs.make_latest }}
 
       steps:
          - name: Guard branch
@@ -62,80 +67,6 @@ jobs:
               echo "This workflow is only intended to run from main."
               echo "Selected ref: $GITHUB_REF"
               exit 1
-
-         - uses: actions/checkout@v4
-           name: Checkout
-           with:
-              submodules: true
-              lfs: true
-
-         - uses: seanmiddleditch/gha-setup-ninja@v3
-
-         - name: QPM Dependencies Cache
-           id: cache-qpm-deps
-           uses: actions/cache@v4
-           env:
-              cache-name: cache-qpm-deps
-           with:
-              path: /home/runner/.local/share/QPM-RS/cache
-              key: ${{ runner.os }}-build-${{ env.cache-name }}-${{ hashFiles('qpm.json') }}
-              restore-keys: |
-                 ${{ runner.os }}-build-${{ env.cache-name }}-
-                 ${{ runner.os }}-build-
-                 ${{ runner.os }}-
-
-         - name: QPM NDK Cache
-           uses: actions/cache@v4
-           with:
-              path: /home/runner/.local/share/QPM-RS/ndk
-              key: ${{ runner.os }}-qpm-ndk-${{ hashFiles('qpm.json') }}
-              restore-keys: |
-                 ${{ runner.os }}-qpm-ndk-
-
-         - name: QPM Rust Action
-           uses: Fernthedev/qpm-action@v1
-           with:
-              workflow_token: ${{ secrets.GITHUB_TOKEN }}
-              restore: true
-              cache: true
-
-         - name: Resolve NDK
-           run: |
-              qpm ndk resolve -d -q
-              cat "${GITHUB_WORKSPACE}/ndkpath.txt"
-
-         - name: Install compiler cache
-           run: |
-              if ! command -v ccache >/dev/null 2>&1; then
-                 sudo apt-get update
-                 sudo apt-get install -y ccache
-              fi
-              ccache --version
-
-         - name: Compiler Cache
-           uses: actions/cache@v4
-           with:
-              path: ${{ env.CCACHE_DIR }}
-              key: ${{ runner.os }}-compiler-cache-${{ github.ref_name }}-${{ hashFiles('qpm.json', 'CMakeLists.txt', 'assets_include.cmake', 'extern.cmake', 'qpm_defines.cmake', 'ndkpath.txt') }}
-              restore-keys: |
-                 ${{ runner.os }}-compiler-cache-${{ github.ref_name }}-
-
-         - name: Configure compiler cache
-           run: |
-              mkdir -p "$CCACHE_DIR"
-              ccache --set-config=max_size="$CCACHE_MAXSIZE"
-              ccache --zero-stats
-
-         - name: List post-restore deps
-           run: |
-              echo includes:
-              ls -la "${GITHUB_WORKSPACE}/extern/includes"
-              echo libs:
-              ls -la "${GITHUB_WORKSPACE}/extern/libs"
-              echo cache:
-              ls -la "$HOME/.local/share/QPM-RS/cache"
-              echo qpm-cache:
-              qpm cache list
 
          - name: Set release version
            id: release-config
@@ -166,7 +97,6 @@ jobs:
                  exit 1
               fi
 
-              qpm package edit --version "$version"
               echo "Resolved Version: $version"
               echo "Release Name: $release_name"
               echo "Prerelease: $prerelease"
@@ -176,12 +106,108 @@ jobs:
               echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
               echo "make_latest=$make_latest" >> "$GITHUB_OUTPUT"
 
+   build:
+      name: Build (${{ matrix.version }})
+      needs: prepare
+      runs-on: ubuntu-latest
+      strategy:
+         fail-fast: false
+         matrix:
+            include:
+               - version: "1.45.3"
+                 ref: ${{ github.sha }}
+               - version: "1.40.8"
+                 ref: 1.40.8
+
+      steps:
+         - uses: actions/checkout@v4
+           name: Checkout
+           with:
+              ref: ${{ matrix.ref }}
+              submodules: true
+              lfs: true
+
+         - uses: seanmiddleditch/gha-setup-ninja@v3
+
+         - name: QPM Dependencies Cache
+           id: cache-qpm-deps
+           uses: actions/cache@v4
+           env:
+              cache-name: cache-qpm-deps
+           with:
+              path: /home/runner/.local/share/QPM-RS/cache
+              key: ${{ runner.os }}-build-${{ env.cache-name }}-${{ matrix.version }}-${{ hashFiles('qpm.json') }}
+              restore-keys: |
+                 ${{ runner.os }}-build-${{ env.cache-name }}-${{ matrix.version }}-
+                 ${{ runner.os }}-build-${{ env.cache-name }}-
+                 ${{ runner.os }}-build-
+                 ${{ runner.os }}-
+
+         - name: QPM NDK Cache
+           uses: actions/cache@v4
+           with:
+              path: /home/runner/.local/share/QPM-RS/ndk
+              key: ${{ runner.os }}-qpm-ndk-${{ matrix.version }}-${{ hashFiles('qpm.json') }}
+              restore-keys: |
+                 ${{ runner.os }}-qpm-ndk-${{ matrix.version }}-
+                 ${{ runner.os }}-qpm-ndk-
+
+         - name: QPM Rust Action
+           uses: Fernthedev/qpm-action@v1
+           with:
+              workflow_token: ${{ secrets.GITHUB_TOKEN }}
+              restore: true
+              cache: true
+
+         - name: Resolve NDK
+           run: |
+              qpm ndk resolve -d -q
+              cat "${GITHUB_WORKSPACE}/ndkpath.txt"
+
+         - name: Install compiler cache
+           run: |
+              if ! command -v ccache >/dev/null 2>&1; then
+                 sudo apt-get update
+                 sudo apt-get install -y ccache
+              fi
+              ccache --version
+
+         - name: Compiler Cache
+           uses: actions/cache@v4
+           with:
+              path: ${{ env.CCACHE_DIR }}
+              key: ${{ runner.os }}-compiler-cache-${{ matrix.version }}-${{ hashFiles('qpm.json', 'CMakeLists.txt', 'assets_include.cmake', 'extern.cmake', 'qpm_defines.cmake', 'ndkpath.txt') }}
+              restore-keys: |
+                 ${{ runner.os }}-compiler-cache-${{ matrix.version }}-
+
+         - name: Configure compiler cache
+           run: |
+              mkdir -p "$CCACHE_DIR"
+              ccache --set-config=max_size="$CCACHE_MAXSIZE"
+              ccache --zero-stats
+
+         - name: List post-restore deps
+           run: |
+              echo includes:
+              ls -la "${GITHUB_WORKSPACE}/extern/includes"
+              echo libs:
+              ls -la "${GITHUB_WORKSPACE}/extern/libs"
+              echo cache:
+              ls -la "$HOME/.local/share/QPM-RS/cache"
+              echo qpm-cache:
+              qpm cache list
+
+         - name: Set package version
+           run: |
+              qpm package edit --version "${{ needs.prepare.outputs.version }}"
+
          - name: Read build metadata
            id: build-metadata
            run: |
               plugin_version=$(jq -r '.info.version' qpm.json)
               package_version=$(jq -r '.packageVersion' mod.template.json)
               game_version="${package_version%%_*}"
+              commit_sha=$(git rev-parse HEAD)
               upload_version_hash=$(printf "Quest%s%s" "$plugin_version" "$game_version" | md5sum | awk '{print $1}')
               supported_versions=$(jq -cn \
                  --arg gameVersion "$game_version" \
@@ -191,10 +217,12 @@ jobs:
               echo "Plugin Version: $plugin_version"
               echo "Game Version: $game_version"
               echo "Package Version: $package_version"
+              echo "Commit SHA: $commit_sha"
               echo "Supported Versions: $supported_versions"
               echo "plugin_version=$plugin_version" >> "$GITHUB_OUTPUT"
               echo "game_version=$game_version" >> "$GITHUB_OUTPUT"
               echo "package_version=$package_version" >> "$GITHUB_OUTPUT"
+              echo "commit_sha=$commit_sha" >> "$GITHUB_OUTPUT"
               echo "upload_version_hash=$upload_version_hash" >> "$GITHUB_OUTPUT"
               echo "supported_versions=$supported_versions" >> "$GITHUB_OUTPUT"
 
@@ -245,42 +273,72 @@ jobs:
               qpm qmod manifest
               ccache --show-stats
 
-         - name: Create qmod
+         - name: Create qmod and stage release assets
+           id: assets
            run: |
-              pwsh -Command ./scripts/createqmod.ps1 "${{ env.qmodName }}"
+              game_version="${{ steps.build-metadata.outputs.game_version }}"
+              qmod_base="${{ env.qmodName }}-${game_version}"
+              pwsh -Command ./scripts/createqmod.ps1 "$qmod_base"
 
-         - name: Get library name
-           id: libname
-           run: |
+              mkdir -p release-files
+              cp "./${qmod_base}.qmod" "release-files/${qmod_base}.qmod"
+
               cd ./build/
               pattern="lib${module_id}*.so"
               files=( $pattern )
-              echo "NAME=${files[0]}" >> "$GITHUB_OUTPUT"
+              lib_file="${files[0]}"
+              cd "${GITHUB_WORKSPACE}"
+              cp "./build/${lib_file}" "release-files/lib${module_id}-${game_version}.so"
+
+              echo "qmod_file=${qmod_base}.qmod" >> "$GITHUB_OUTPUT"
+              echo "lib_file=lib${module_id}-${game_version}.so" >> "$GITHUB_OUTPUT"
 
          - name: Upload qmod artifact
            uses: actions/upload-artifact@v4
            with:
-              name: ${{ env.qmodName }}.qmod
-              path: ./${{ env.qmodName }}.qmod
+              name: ${{ steps.assets.outputs.qmod_file }}
+              path: ./release-files/${{ steps.assets.outputs.qmod_file }}
               if-no-files-found: error
 
          - name: Upload binary artifact
            uses: actions/upload-artifact@v4
            with:
-              name: ${{ steps.libname.outputs.NAME }}
-              path: ./build/${{ steps.libname.outputs.NAME }}
+              name: ${{ steps.assets.outputs.lib_file }}
+              path: ./release-files/${{ steps.assets.outputs.lib_file }}
               if-no-files-found: error
 
-         - name: Release
+         - name: Upload release bundle
            if: inputs.release
+           uses: actions/upload-artifact@v4
+           with:
+              name: release-files-${{ matrix.version }}
+              path: ./release-files/*
+              if-no-files-found: error
+
+   release:
+      name: Publish release
+      needs: [prepare, build]
+      if: inputs.release
+      runs-on: ubuntu-latest
+
+      steps:
+         - name: Download release files
+           uses: actions/download-artifact@v4
+           with:
+              pattern: release-files-*
+              path: release-assets
+              merge-multiple: true
+
+         - name: List release assets
+           run: ls -la release-assets
+
+         - name: Release
            uses: softprops/action-gh-release@v2
            with:
-              tag_name: v${{ steps.release-config.outputs.version }}
+              tag_name: v${{ needs.prepare.outputs.version }}
               target_commitish: ${{ github.sha }}
-              name: ${{ steps.release-config.outputs.release_name }}
+              name: ${{ needs.prepare.outputs.release_name }}
               body: ${{ inputs.release_body }}
-              prerelease: ${{ steps.release-config.outputs.prerelease == 'true' }}
-              make_latest: ${{ steps.release-config.outputs.make_latest == 'true' }}
-              files: |
-                 ./${{ env.qmodName }}.qmod
-                 ./build/${{ steps.libname.outputs.NAME }}
+              prerelease: ${{ needs.prepare.outputs.prerelease == 'true' }}
+              make_latest: ${{ needs.prepare.outputs.make_latest == 'true' }}
+              files: release-assets/*
