@@ -104,7 +104,7 @@ MAKE_AUTO_HOOK_MATCH(
     &GlobalNamespace::PlatformLeaderboardViewController::HandleScopeSegmentedControlDidSelectCell, void,
     PlatformLeaderboardViewController* self, SegmentedControl* segmentedControl, int cellNumber)
 {
-    if (!ScoreSaber::Utils::ScoreSaberBeatmapKey::IsSupported(self->_beatmapKey))
+    if (!ScoreSaberLeaderboardView::IsShowingForSupportedMap() || !ScoreSaber::Utils::ScoreSaberBeatmapKey::IsSupported(self->_beatmapKey))
     {
         PlatformLeaderboardViewController_HandleScopeSegmentedControlDidSelectCell(self, segmentedControl, cellNumber);
         return;

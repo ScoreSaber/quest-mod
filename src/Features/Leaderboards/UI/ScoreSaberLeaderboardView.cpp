@@ -214,17 +214,30 @@ namespace ScoreSaber::UI::Other::ScoreSaberLeaderboardView
     void EarlyDidActivate(PlatformLeaderboardViewController* self, bool, bool, bool)
     {
         if (!self) return;
+        if (!_panel || !_platformVC || _platformVC.ptr() != self)
+        {
+            _platformVC = self;
+            _panel = ScoreSaberLeaderboardPanel::Attach(self);
+        }
         BeatmapChanged(self->_beatmapKey);
         if (auto* beatmapController = ResolveOptional<LeaderboardBeatmapController>())
         {
             beatmapController->OnLeaderboardSet(self->_beatmapKey);
         }
-        EnsureActiveForSupportedMap(self);
     }
 
     void DidActivate(PlatformLeaderboardViewController* self, bool, bool, bool)
     {
-        EnsureActiveForSupportedMap(self);
+        if (!self) return;
+        if (!_panel || !_platformVC || _platformVC.ptr() != self)
+        {
+            _platformVC = self;
+            _panel = ScoreSaberLeaderboardPanel::Attach(self);
+        }
+        if (_panel && _panel->IsShowingForSupportedMap())
+        {
+            _panel->SyncPlatformControls();
+        }
     }
 
     void DidDeactivate()
@@ -298,7 +311,7 @@ namespace ScoreSaber::UI::Other::ScoreSaberLeaderboardView
 
     void RefreshLeaderboard()
     {
-        if (!_activated || !_platformVC) return;
+        if (!IsShowingForSupportedMap() || !_platformVC) return;
         _platformVC->Refresh(true, true);
     }
 
