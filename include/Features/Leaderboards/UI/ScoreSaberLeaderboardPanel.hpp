@@ -37,6 +37,7 @@
 #include <HMUI/SegmentedControl.hpp>
 #include <HMUI/TableView.hpp>
 #include <HMUI/Touchable.hpp>
+#include <UnityEngine/Behaviour.hpp>
 #include <UnityEngine/GameObject.hpp>
 #include <UnityEngine/MonoBehaviour.hpp>
 #include <UnityEngine/RectTransform.hpp>
@@ -53,6 +54,7 @@
 
 DECLARE_CLASS_CODEGEN(ScoreSaber::Features::Leaderboards::UI, ScoreSaberLeaderboardPanel, UnityEngine::MonoBehaviour) {
     DECLARE_INSTANCE_FIELD_PRIVATE(UnityEngine::RectTransform*, _contentRoot);
+    DECLARE_INSTANCE_FIELD_PRIVATE(UnityEngine::GameObject*, _boardHost);
     DECLARE_INSTANCE_FIELD_PRIVATE(UnityEngine::UI::Button*, _upButton);
     DECLARE_INSTANCE_FIELD_PRIVATE(UnityEngine::UI::Button*, _downButton);
     DECLARE_INSTANCE_FIELD_PRIVATE(HMUI::IconSegmentedControl*, _scopeSegmentedControl);
@@ -108,6 +110,7 @@ DECLARE_CLASS_CODEGEN(ScoreSaber::Features::Leaderboards::UI, ScoreSaberLeaderbo
     DECLARE_INSTANCE_METHOD(void, SortTimeClicked);
     DECLARE_INSTANCE_METHOD(void, FilterPlaysClicked);
     DECLARE_INSTANCE_METHOD(void, ScopeSelected, HMUI::SegmentedControl* control, int index);
+    DECLARE_INSTANCE_METHOD(void, OnDisable);
     DECLARE_INSTANCE_METHOD(void, OnDestroy);
     DECLARE_CTOR(ctor);
 
@@ -118,6 +121,7 @@ DECLARE_CLASS_CODEGEN(ScoreSaber::Features::Leaderboards::UI, ScoreSaberLeaderbo
 
     void ShowForSupportedMap();
     void HideForUnsupportedMap();
+    void SyncPlatformControls();
     void HideModals();
     void ApplyState(const Data::LeaderboardScreenState& state);
     void ApplyPlayerPanelState(const Data::LocalPlayerPanelState& state, bool showSignIn = false, bool showRetry = false, std::string_view retryMessage = "");
@@ -136,6 +140,7 @@ DECLARE_CLASS_CODEGEN(ScoreSaber::Features::Leaderboards::UI, ScoreSaberLeaderbo
     bool ShouldShowPersonalBestRow(const Data::LeaderboardScreenState& state, bool scoresActive, bool myPlaysEntryActive, bool myPlaysControlsActive) const;
     bool IsLocalPlayerInCurrentScores(const Data::LeaderboardScreenState& state, bool scoresActive) const;
     void HidePlatformControls();
+    void ShiftExternalHeaderControls();
     void RestorePlatformControls();
     void DisableNavigationBackdropRaycasts();
     void OpenScoreDetails(const Data::ScoreMap& scoreMap);
@@ -149,9 +154,17 @@ DECLARE_CLASS_CODEGEN(ScoreSaber::Features::Leaderboards::UI, ScoreSaberLeaderbo
     std::string FormatStatusChip(const Data::LeaderboardScreenState& state) const;
     static std::string FormatErrorTitle(const Data::LeaderboardScreenState& state);
 
+    struct ShiftedRect
+    {
+        SafePtrUnity<UnityEngine::RectTransform> rect;
+        UnityEngine::Vector2 originalPosition;
+    };
+
     std::shared_ptr<BSML::BSMLParser> _parser;
     std::vector<SafePtrUnity<UnityEngine::GameObject>> _hiddenPlatformObjects;
+    std::vector<SafePtrUnity<UnityEngine::Behaviour>> _disabledPlatformBehaviours;
     std::vector<SafePtrUnity<HMUI::Touchable>> _disabledNavTouchables;
+    std::vector<ShiftedRect> _shiftedHeaderRects;
     std::vector<Data::ScoreMap> _items;
     Data::LeaderboardScreenState _state;
     std::optional<Data::LeaderboardStatus> _shownStatus;

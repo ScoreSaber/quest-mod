@@ -25,7 +25,9 @@
 #include <TMPro/TMP_Text.hpp>
 #include <UnityEngine/AdditionalCanvasShaderChannels.hpp>
 #include <UnityEngine/Canvas.hpp>
+#include <UnityEngine/UI/Graphic.hpp>
 #include <UnityEngine/UI/LayoutElement.hpp>
+#include <UnityEngine/UI/Selectable.hpp>
 #include <VRUIControls/VRGraphicRaycaster.hpp>
 #include <bsml/shared/BSML.hpp>
 #include <bsml/shared/Helpers/getters.hpp>
@@ -144,7 +146,7 @@ namespace ScoreSaber::Features::Leaderboards::UI
         auto* existing = platformVC->GetComponentInChildren<ScoreSaberLeaderboardPanel*>(true);
         if (existing) return existing;
 
-        auto* go = UnityEngine::GameObject::New_ctor("ScoreSaberLeaderboardPanel");
+        auto* go = UnityEngine::GameObject::New_ctor("BSMLVerticalLayoutGroup");
         go->set_layer(5);
         auto* rect = go->AddComponent<UnityEngine::RectTransform*>();
         rect->SetParent(platformVC->get_transform(), false);
@@ -186,6 +188,7 @@ namespace ScoreSaber::Features::Leaderboards::UI
         _localPlayStore = container->TryResolve<LocalPlays::Services::LocalPlayStore*>();
 
         auto* boardHostGo = UnityEngine::GameObject::New_ctor("ScoreSaberLeaderboardCanvas");
+        _boardHost = boardHostGo;
         boardHostGo->set_layer(5);
         auto* boardHostRect = boardHostGo->AddComponent<UnityEngine::RectTransform*>();
         boardHostRect->SetParent(transform, false);
@@ -426,6 +429,8 @@ namespace ScoreSaber::Features::Leaderboards::UI
         }
         ApplyState(Data::LeaderboardScreenState::Loading(1, false));
         SelectScopeIcon();
+        if (_boardHost) _boardHost->SetActive(false);
+        if (_panelView) _panelView->get_gameObject()->SetActive(false);
     }
 
     void ScoreSaberLeaderboardPanel::InitializeStatusChip()
@@ -561,15 +566,39 @@ namespace ScoreSaber::Features::Leaderboards::UI
     {
         _showingForSupportedMap = true;
         get_gameObject()->SetActive(true);
+        if (_boardHost) _boardHost->SetActive(true);
+        if (_panelView) _panelView->get_gameObject()->SetActive(true);
         HidePlatformControls();
+    }
+
+    void ScoreSaberLeaderboardPanel::SyncPlatformControls()
+    {
+        if (!_showingForSupportedMap) return;
+        ShiftExternalHeaderControls();
     }
 
     void ScoreSaberLeaderboardPanel::HideForUnsupportedMap()
     {
         _showingForSupportedMap = false;
         HideModals();
-        get_gameObject()->SetActive(false);
+        if (_boardHost) _boardHost->SetActive(false);
+        if (_panelView) _panelView->get_gameObject()->SetActive(false);
         RestorePlatformControls();
+    }
+
+    void ScoreSaberLeaderboardPanel::OnDisable()
+    {
+        if (!_showingForSupportedMap) return;
+        _showingForSupportedMap = false;
+        HideModals();
+        if (_boardHost) _boardHost->SetActive(false);
+        if (_panelView) _panelView->get_gameObject()->SetActive(false);
+        RestorePlatformControls();
+        UnityW<GlobalNamespace::PlatformLeaderboardViewController> platformVC(_platformVC);
+        if (platformVC && platformVC->get_gameObject()->get_activeInHierarchy())
+        {
+            platformVC->RefreshLevelStats();
+        }
     }
 
     void ScoreSaberLeaderboardPanel::HideModals()
@@ -875,23 +904,63 @@ namespace ScoreSaber::Features::Leaderboards::UI
             _hiddenPlatformObjects.emplace_back(obj);
         };
 
+        auto disableBehaviour = [this](UnityEngine::Behaviour* behaviour) {
+            if (!behaviour || !behaviour->get_enabled()) return;
+            behaviour->set_enabled(false);
+            _disabledPlatformBehaviours.emplace_back(behaviour);
+        };
+
         if (_platformVC->_scopeSegmentedControl) hideObj(_platformVC->_scopeSegmentedControl->get_gameObject());
         if (_platformVC->_leaderboardTableView) hideObj(_platformVC->_leaderboardTableView->get_gameObject());
         if (_platformVC->_levelStatsView) hideObj(_platformVC->_levelStatsView->get_gameObject());
 
         auto platformRoot = _platformVC->get_transform();
-        for (auto text : _platformVC->GetComponentsInChildren<TMPro::TMP_Text*>(true))
+        if (auto headerPanel = platformRoot->Find("HeaderPanel"))
         {
-            if (!text || text->get_transform()->IsChildOf(transform)) continue;
-            auto content = text->get_text();
-            if (content && EqualsIgnoreCaseTrimmed(static_cast<std::string>(content), "HIGHSCORES"))
+            for (auto text : headerPanel->GetComponentsInChildren<TMPro::TMP_Text*>(true))
             {
-                auto parent = text->get_transform()->get_parent();
-                if (parent && parent.ptr() != platformRoot.ptr())
+                if (!text || text->get_transform()->IsChildOf(transform)) continue;
+                auto content = text->get_text();
+                if (content && EqualsIgnoreCaseTrimmed(static_cast<std::string>(content), "HIGHSCORES"))
                 {
-                    hideObj(parent->get_gameObject());
+                    disableBehaviour(text);
+                    break;
                 }
-                break;
+            }
+
+            if (auto bg = headerPanel->Find("BG"))
+            {
+                if (auto* image = bg->GetComponent<UnityEngine::UI::Graphic*>())
+                {
+                    disableBehaviour(image);
+                }
+            }
+            else if (auto images = headerPanel->GetComponentsInChildren<HMUI::ImageView*>(true))
+            {
+                for (auto* image : images)
+                {
+                    if (!image || image->get_transform()->IsChildOf(transform)) continue;
+                    if (image->GetComponentInParent<UnityEngine::UI::Selectable*>()) continue;
+                    disableBehaviour(image);
+                    break;
+                }
+            }
+        }
+        else
+        {
+            for (auto text : _platformVC->GetComponentsInChildren<TMPro::TMP_Text*>(true))
+            {
+                if (!text || text->get_transform()->IsChildOf(transform)) continue;
+                auto content = text->get_text();
+                if (content && EqualsIgnoreCaseTrimmed(static_cast<std::string>(content), "HIGHSCORES"))
+                {
+                    auto parent = text->get_transform()->get_parent();
+                    if (parent && parent.ptr() != platformRoot.ptr())
+                    {
+                        hideObj(parent->get_gameObject());
+                    }
+                    break;
+                }
             }
         }
 
@@ -904,6 +973,54 @@ namespace ScoreSaber::Features::Leaderboards::UI
         }
 
         DisableNavigationBackdropRaycasts();
+        ShiftExternalHeaderControls();
+    }
+
+    void ScoreSaberLeaderboardPanel::ShiftExternalHeaderControls()
+    {
+        if (!_platformVC) return;
+        auto headerPanel = _platformVC->get_transform()->Find("HeaderPanel");
+        if (!headerPanel) return;
+
+        constexpr float BeatLeaderToggleOffsetX = -18.0f;
+        int childCount = headerPanel->get_childCount();
+        for (int i = 0; i < childCount; ++i)
+        {
+            auto child = headerPanel->GetChild(i);
+            if (!child) continue;
+
+            bool isTarget = child->get_name() == "QuestUICheckboxSetting";
+            if (!isTarget)
+            {
+                if (auto* text = child->GetComponent<TMPro::TMP_Text*>())
+                {
+                    auto content = text->get_text();
+                    if (content && EqualsIgnoreCaseTrimmed(static_cast<std::string>(content), "BeatLeader"))
+                    {
+                        isTarget = true;
+                    }
+                }
+            }
+            if (!isTarget) continue;
+
+            auto* rect = child->GetComponent<UnityEngine::RectTransform*>();
+            if (!rect) continue;
+
+            bool alreadyShifted = false;
+            for (const auto& entry : _shiftedHeaderRects)
+            {
+                if (entry.rect && entry.rect.ptr() == rect)
+                {
+                    alreadyShifted = true;
+                    break;
+                }
+            }
+            if (alreadyShifted) continue;
+
+            auto originalPos = rect->get_anchoredPosition();
+            _shiftedHeaderRects.push_back({rect, originalPos});
+            rect->set_anchoredPosition({originalPos.x + BeatLeaderToggleOffsetX, originalPos.y});
+        }
     }
 
     void ScoreSaberLeaderboardPanel::DisableNavigationBackdropRaycasts()
@@ -937,11 +1054,23 @@ namespace ScoreSaber::Features::Leaderboards::UI
 
     void ScoreSaberLeaderboardPanel::RestorePlatformControls()
     {
+        for (auto& entry : _shiftedHeaderRects)
+        {
+            if (entry.rect) entry.rect->set_anchoredPosition(entry.originalPosition);
+        }
+        _shiftedHeaderRects.clear();
+
         for (auto& touchable : _disabledNavTouchables)
         {
             if (touchable) touchable->set_raycastTarget(true);
         }
         _disabledNavTouchables.clear();
+
+        for (auto& behaviour : _disabledPlatformBehaviours)
+        {
+            if (behaviour) behaviour->set_enabled(true);
+        }
+        _disabledPlatformBehaviours.clear();
 
         for (auto& obj : _hiddenPlatformObjects)
         {
