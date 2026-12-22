@@ -186,7 +186,13 @@ namespace ScoreSaber::Features::Live::Ludus::UI
         {
             _screen->HandleGrabbed -= {&LiveChatOverlayController::OnHandleGrabbed, this};
             _screen->HandleReleased -= {&LiveChatOverlayController::OnHandleReleased, this};
-            UnityEngine::Object::Destroy(_screen->get_gameObject());
+            if (UnityW<BSML::FloatingScreen> screen(_screen); screen)
+            {
+                if (auto go = screen->get_gameObject())
+                {
+                    UnityEngine::Object::Destroy(go);
+                }
+            }
             _screen = nullptr;
         }
     }
