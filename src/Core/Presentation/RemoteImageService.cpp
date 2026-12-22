@@ -1,17 +1,25 @@
 #include "Core/Presentation/RemoteImageService.hpp"
 
+#include "logging.hpp"
+
 #include <System/Collections/IEnumerator.hpp>
 #include <System/String.hpp>
-#include <UnityEngine/GameObject.hpp>
+#include <UnityEngine/Color32.hpp>
+#include <UnityEngine/FilterMode.hpp>
+#include <UnityEngine/HideFlags.hpp>
 #include <UnityEngine/Networking/DownloadHandlerTexture.hpp>
 #include <UnityEngine/Networking/UnityWebRequest.hpp>
-#include <UnityEngine/Networking/UnityWebRequestTexture.hpp>
 #include <UnityEngine/Object.hpp>
-#include <UnityEngine/Texture2D.hpp>
-#include <bsml/shared/Helpers/utilities.hpp>
+#include <UnityEngine/Rect.hpp>
+#include <UnityEngine/SpriteMeshType.hpp>
+#include <UnityEngine/TextureFormat.hpp>
+#include <UnityEngine/TextureWrapMode.hpp>
+#include <UnityEngine/Vector2.hpp>
 
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
 #include <utility>
-#include <vector>
 
 DEFINE_TYPE(ScoreSaber::Core::Presentation, RemoteImageService);
 
@@ -26,181 +34,306 @@ namespace ScoreSaber::Core::Presentation
         _coroutineStarter = coroutineStarter;
     }
 
-    void RemoteImageService::LoadSprite(std::string url, std::function<void(Sprite*)> onSuccess, std::function<void(std::string)> onFailure, System::Threading::CancellationToken cancellationToken)
+    void RemoteImageService::LoadSprite(std::string url, bool circular, std::function<void(Sprite*)> onLoaded)
     {
-        if (cancellationToken.IsCancellationRequested)
+        if (url.empty() || (!url.starts_with("http://") && !url.starts_with("https://")))
         {
-            if (onFailure)
-            {
-                onFailure("Cancelled");
-            }
-            MaintainSpriteCache();
+            if (onLoaded)
+                onLoaded(nullptr);
             return;
         }
 
-        auto cached = _cachedSprites.find(url);
-        if (cached != _cachedSprites.end() && cached->second.isAlive())
+        std::string cacheKey = circular ? "circle:" + url : url;
+        auto cached = _cachedSprites.find(cacheKey);
+        if (cached != _cachedSprites.end())
         {
-            if (onSuccess)
+            Sprite* sprite = cached->second ? cached->second.ptr() : nullptr;
+            if (sprite && sprite->texture)
             {
-                onSuccess(cached->second.ptr());
+                TouchCacheKey(cacheKey);
+                if (onLoaded)
+                    onLoaded(sprite);
+                return;
             }
-            MaintainSpriteCache();
+
+            RemoveCacheEntry(cacheKey);
+            if (sprite)
+            {
+                _retainCounts.erase(sprite);
+                DestroySprite(sprite);
+            }
+        }
+
+        auto pending = _pendingLoads.find(cacheKey);
+        if (pending != _pendingLoads.end())
+        {
+            if (onLoaded)
+                pending->second.push_back(std::move(onLoaded));
             return;
         }
 
         if (!_coroutineStarter)
         {
-            if (onFailure)
-            {
-                onFailure("Coroutine starter unavailable");
-            }
-            MaintainSpriteCache();
+            if (onLoaded)
+                onLoaded(nullptr);
             return;
         }
 
-        _coroutineStarter->StartCoroutine(custom_types::Helpers::CoroutineHelper::New(GetSprite(std::move(url), std::move(onSuccess), std::move(onFailure), cancellationToken)));
-        MaintainSpriteCache();
+        std::vector<std::function<void(Sprite*)>> callbacks;
+        if (onLoaded)
+            callbacks.push_back(std::move(onLoaded));
+        _pendingLoads.emplace(cacheKey, std::move(callbacks));
+        _coroutineStarter->StartCoroutine(custom_types::Helpers::CoroutineHelper::New(GetSprite(std::move(url), std::move(cacheKey), circular)));
     }
 
-    custom_types::Helpers::Coroutine RemoteImageService::GetSprite(std::string url, std::function<void(Sprite*)> onSuccess, std::function<void(std::string)> onFailure, System::Threading::CancellationToken cancellationToken)
+    void RemoteImageService::LoadSprite(std::string url, std::function<void(Sprite*)> onSuccess, std::function<void(std::string)> onFailure, System::Threading::CancellationToken cancellationToken)
     {
-        UnityWebRequest* www = UnityWebRequestTexture::GetTexture(url);
-        co_yield reinterpret_cast<System::Collections::IEnumerator*>(www->SendWebRequest());
-        auto handler = il2cpp_utils::cast<DownloadHandlerTexture>(www->downloadHandler);
-
-        while (!www->isDone)
-        {
-            if (cancellationToken.IsCancellationRequested)
-            {
-                www->Abort();
-                www->Dispose();
-                if (onFailure)
-                {
-                    onFailure("Cancelled");
-                }
-                co_return;
-            }
-            co_yield nullptr;
-        }
-
         if (cancellationToken.IsCancellationRequested)
         {
-            www->Dispose();
             if (onFailure)
-            {
                 onFailure("Cancelled");
-            }
-            co_return;
+            return;
         }
 
-        if (www->result == UnityWebRequest::Result::ProtocolError || www->result == UnityWebRequest::Result::ConnectionError)
-        {
-            if (onFailure)
+        LoadSprite(std::move(url), false, [onSuccess = std::move(onSuccess), onFailure = std::move(onFailure), token = cancellationToken](Sprite* sprite) mutable {
+            if (token.IsCancellationRequested)
             {
-                onFailure(www->error);
+                if (onFailure)
+                    onFailure("Cancelled");
+                return;
             }
-            www->Dispose();
-            co_return;
-        }
-        if (!System::String::IsNullOrEmpty(www->error))
-        {
-            if (onFailure)
+            if (sprite)
             {
-                onFailure(www->error);
+                if (onSuccess)
+                    onSuccess(sprite);
             }
-            www->Dispose();
-            co_return;
-        }
-        if (!handler || !handler->texture)
-        {
-            if (onFailure)
+            else if (onFailure)
             {
-                onFailure("Missing texture");
+                onFailure("Image load failed");
             }
-            www->Dispose();
-            co_return;
+        });
+    }
+
+    void RemoteImageService::Retain(Sprite* sprite)
+    {
+        if (!sprite)
+            return;
+        _retainCounts[sprite]++;
+    }
+
+    void RemoteImageService::Release(Sprite* sprite)
+    {
+        if (!sprite)
+            return;
+
+        auto it = _retainCounts.find(sprite);
+        if (it == _retainCounts.end())
+            return;
+
+        if (it->second > 1)
+        {
+            it->second--;
+            return;
         }
 
-        Sprite* sprite = BSML::Utilities::LoadSpriteFromTexture(handler->texture);
-        www->Dispose();
-        AddSpriteToCache(url, sprite);
-        if (onSuccess)
+        _retainCounts.erase(it);
+        if (_cachedSprites.size() > MaxSpriteCacheSize)
+            EvictUnusedSprites();
+    }
+
+    custom_types::Helpers::Coroutine RemoteImageService::GetSprite(std::string url, std::string cacheKey, bool circular)
+    {
+        auto handler = DownloadHandlerTexture::New_ctor(circular);
+        auto request = UnityWebRequest::Get(StringW(url));
+        request->set_downloadHandler(handler);
+        request->disposeDownloadHandlerOnDispose = true;
+        request->timeout = RequestTimeoutSeconds;
+        co_yield reinterpret_cast<System::Collections::IEnumerator*>(request->SendWebRequest());
+
+        Sprite* sprite = nullptr;
+        bool failed = request->result == UnityWebRequest::Result::ProtocolError
+            || request->result == UnityWebRequest::Result::ConnectionError
+            || !System::String::IsNullOrEmpty(request->error);
+
+        if (!failed && handler && handler->texture)
         {
-            onSuccess(sprite);
+            Texture2D* texture = handler->texture;
+            if (circular)
+            {
+                Texture2D* circularTexture = CreateCircularTexture(texture);
+                UnityEngine::Object::Destroy(texture);
+                texture = circularTexture;
+            }
+            else
+            {
+                texture->hideFlags = HideFlags::HideAndDontSave;
+            }
+
+            if (texture)
+            {
+                sprite = Sprite::Create(
+                    texture,
+                    Rect(0.0f, 0.0f, static_cast<float>(texture->width), static_cast<float>(texture->height)),
+                    Vector2(0.5f, 0.5f),
+                    100.0f,
+                    0,
+                    SpriteMeshType::FullRect);
+                sprite->hideFlags = HideFlags::HideAndDontSave;
+            }
         }
+        else if (failed)
+        {
+            INFO("Remote image failed: {} ({})", url, static_cast<std::string>(request->error ? request->error : StringW("")));
+        }
+
+        request->Dispose();
+
+        std::vector<std::function<void(Sprite*)>> callbacks;
+        auto pending = _pendingLoads.find(cacheKey);
+        if (pending != _pendingLoads.end())
+        {
+            callbacks = std::move(pending->second);
+            _pendingLoads.erase(pending);
+        }
+
+        if (sprite)
+        {
+            AddCacheEntry(cacheKey, sprite);
+            EvictUnusedSprites();
+        }
+
+        for (auto& callback : callbacks)
+        {
+            try
+            {
+                if (callback)
+                    callback(sprite);
+            }
+            catch (const std::exception& ex)
+            {
+                ERROR("Remote image callback failed: {}", ex.what());
+            }
+        }
+
         co_return;
     }
 
-    void RemoteImageService::MaintainSpriteCache()
+    Texture2D* RemoteImageService::CreateCircularTexture(Texture2D* source)
     {
-        while (_cachedSprites.size() > MaxSpriteCacheSize && !_spriteCacheQueue.empty())
+        int width = source->width;
+        int height = source->height;
+        int size = std::min(width, height);
+        int xOffset = (width - size) / 2;
+        int yOffset = (height - size) / 2;
+        ArrayW<Color32> sourcePixels = source->GetPixels32();
+        ArrayW<Color32> pixels(size * size);
+        float centre = (size - 1.0f) * 0.5f;
+        float radius = size * 0.5f - 1.5f;
+        constexpr float edgeSoftness = 1.5f;
+
+        for (int y = 0; y < size; ++y)
         {
-            std::string oldestUrl = std::move(_spriteCacheQueue.front());
-            _spriteCacheQueue.pop();
-            auto cached = _cachedSprites.find(oldestUrl);
-            if (cached != _cachedSprites.end())
+            int sourceRow = (y + yOffset) * width + xOffset;
+            int destRow = y * size;
+            for (int x = 0; x < size; ++x)
             {
-                Sprite* sprite = cached->second.isAlive() ? cached->second.ptr() : nullptr;
-                _cachedSprites.erase(cached);
-                DestroySprite(sprite);
+                Color32 pixel = sourcePixels[sourceRow + x];
+                float dx = x - centre;
+                float dy = y - centre;
+                float dist = std::sqrt(dx * dx + dy * dy);
+                float coverage = std::clamp((radius - dist) / edgeSoftness + 0.5f, 0.0f, 1.0f);
+                pixel.a = static_cast<uint8_t>(std::lround(pixel.a * coverage));
+                pixels[destRow + x] = pixel;
             }
         }
 
-        // somehow the objects can be GCed, even when behind a SafePtrUnity
-        std::vector<std::string> badSprites;
-        for (auto& [key, value] : _cachedSprites)
+        auto texture = Texture2D::New_ctor(size, size, TextureFormat::RGBA32, true, false);
+        texture->name = "ScoreSaberCircle";
+        texture->filterMode = FilterMode::Trilinear;
+        texture->wrapMode = TextureWrapMode::Clamp;
+        texture->hideFlags = HideFlags::HideAndDontSave;
+        texture->SetPixels32(pixels);
+        texture->Apply(true, true);
+        return texture;
+    }
+
+    void RemoteImageService::AddCacheEntry(const std::string& cacheKey, Sprite* sprite)
+    {
+        auto existing = _cachedSprites.find(cacheKey);
+        if (existing != _cachedSprites.end())
         {
-            if (!value.isAlive())
-            {
-                badSprites.push_back(key);
-            }
+            Sprite* oldSprite = existing->second ? existing->second.ptr() : nullptr;
+            RemoveCacheEntry(cacheKey);
+            if (oldSprite)
+                DestroySprite(oldSprite);
         }
-        for (auto& key : badSprites)
+
+        _cachedSprites.emplace(cacheKey, sprite);
+        _lruOrder.push_back(cacheKey);
+        _lruNodes[cacheKey] = std::prev(_lruOrder.end());
+    }
+
+    void RemoteImageService::TouchCacheKey(const std::string& cacheKey)
+    {
+        auto it = _lruNodes.find(cacheKey);
+        if (it != _lruNodes.end())
+            _lruOrder.splice(_lruOrder.end(), _lruOrder, it->second);
+    }
+
+    void RemoteImageService::RemoveCacheEntry(const std::string& cacheKey)
+    {
+        _cachedSprites.erase(cacheKey);
+        auto it = _lruNodes.find(cacheKey);
+        if (it != _lruNodes.end())
         {
-            _cachedSprites.erase(key);
+            _lruOrder.erase(it->second);
+            _lruNodes.erase(it);
         }
     }
 
-    void RemoteImageService::AddSpriteToCache(const std::string& url, Sprite* sprite)
+    void RemoteImageService::EvictUnusedSprites()
     {
-        if (_cachedSprites.contains(url))
+        for (auto it = _lruOrder.begin(); _cachedSprites.size() > MaxSpriteCacheSize && it != _lruOrder.end();)
         {
-            DestroySprite(sprite);
-            return;
-        }
+            auto next = std::next(it);
+            const std::string& key = *it;
+            auto cached = _cachedSprites.find(key);
+            Sprite* sprite = (cached != _cachedSprites.end() && cached->second) ? cached->second.ptr() : nullptr;
+            if (sprite && _retainCounts.find(sprite) != _retainCounts.end())
+            {
+                it = next;
+                continue;
+            }
 
-        _cachedSprites.emplace(url, sprite);
-        _spriteCacheQueue.push(url);
-        MaintainSpriteCache();
+            RemoveCacheEntry(key);
+            if (sprite)
+                DestroySprite(sprite);
+            it = next;
+        }
     }
 
     void RemoteImageService::Dispose()
     {
         for (auto& [key, value] : _cachedSprites)
         {
-            if (value.isAlive())
-            {
+            if (value)
                 DestroySprite(value.ptr());
-            }
         }
-
         _cachedSprites.clear();
-        _spriteCacheQueue = std::queue<std::string>();
+        _lruOrder.clear();
+        _lruNodes.clear();
+        _pendingLoads.clear();
+        _retainCounts.clear();
     }
 
     void RemoteImageService::DestroySprite(Sprite* sprite)
     {
         if (!sprite)
-        {
             return;
-        }
 
         Texture2D* texture = sprite->texture;
         UnityEngine::Object::Destroy(sprite);
         if (texture)
-        {
             UnityEngine::Object::Destroy(texture);
-        }
     }
 }

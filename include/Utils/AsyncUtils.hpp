@@ -2,7 +2,7 @@
 
 #include "Utils/GCUtil.hpp"
 
-#include <beatsaber-hook/shared/utils/il2cpp-utils.hpp>
+#include <beatsaber-hook/shared/threading.hpp>
 #include <bsml/shared/BSML/MainThreadScheduler.hpp>
 
 #include <functional>
@@ -15,7 +15,7 @@ namespace ScoreSaber::Utils::Async
     template <typename F>
     void Run(F&& work)
     {
-        il2cpp_utils::il2cpp_aware_thread(gc_aware_function(std::forward<F>(work))).detach();
+        il2cpp_thread(gc_aware_function(std::forward<F>(work))).detach();
     }
 
     template <typename F>

@@ -1,7 +1,12 @@
 #pragma once
 
+#include "Features/Leaderboards/Domain/ScoreSaberBeatmapKey.hpp"
+
+#include <GlobalNamespace/BeatmapDifficulty.hpp>
+
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace ScoreSaber::Data
 {
@@ -37,5 +42,15 @@ namespace ScoreSaber::Data
         double stars = 0.0;
         int realmId = 0;
         std::string realmName;
+
+        GlobalNamespace::BeatmapDifficulty BeatmapDifficulty() const
+        {
+            return ScoreSaber::Utils::ScoreSaberBeatmapKey::ToBeatmapDifficulty(difficulty);
+        }
+
+        std::string CharacteristicName() const
+        {
+            return ScoreSaber::Utils::ScoreSaberBeatmapKey::ToCharacteristicName(gameMode);
+        }
     };
 }

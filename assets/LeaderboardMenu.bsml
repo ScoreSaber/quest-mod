@@ -1,0 +1,41 @@
+<bg xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance' xsi:noNamespaceSchemaLocation='https://monkeymanboy.github.io/BSML-Docs/BSMLSchema.xsd'>
+  <macro.ss-palette />
+  <modal id='_modal' click-off-closes='true' size-delta-x='34'>
+    <ss-col pref-width='34' pad='2' spacing='0.8' child-align='UpperCenter'>
+      <clickable-image id='_profileRow' ss-shape='rounded' ss-skew='false' default-color='~clear' highlight-color='#FFD20A29' on-click='ClickedProfile' pref-width='30' pref-height='5.6'>
+        <ss-row pref-width='30' pref-height='5.6' child-align='MiddleLeft' spacing='1.6' pad-left='2'>
+          <image src='#PlayerIcon' image-color='~muted' preserve-aspect='true' pref-width='2.8' pref-height='2.8' />
+          <text text='My profile' color='~foreground' font-size='3.2' bold='true' align='CaplineLeft' />
+        </ss-row>
+      </clickable-image>
+
+      <clickable-image id='_rankingsRow' ss-shape='rounded' ss-skew='false' default-color='~clear' highlight-color='#FFD20A29' on-click='ClickedRankings' pref-width='30' pref-height='5.6'>
+        <ss-row pref-width='30' pref-height='5.6' child-align='MiddleLeft' spacing='1.6' pad-left='2'>
+          <image src='#GlobalIcon' image-color='~muted' preserve-aspect='true' pref-width='2.8' pref-height='2.8' />
+          <text text='Rankings' color='~foreground' font-size='3.2' bold='true' align='CaplineLeft' />
+        </ss-row>
+      </clickable-image>
+
+      <clickable-image id='_competeRow' ss-shape='rounded' ss-skew='false' default-color='~clear' highlight-color='#FFD20A29' on-click='ClickedCompete' pref-width='30' pref-height='5.6'>
+        <ss-row pref-width='30' pref-height='5.6' child-align='MiddleLeft' spacing='1.6' pad-left='2'>
+          <image src='ScoreSaber.Resources.light-sabers.png' image-color='#FFFFFFFF' preserve-aspect='true' pref-width='2.8' pref-height='2.8' />
+          <text text='Compete' color='~foreground' font-size='3.2' bold='true' align='CaplineLeft' />
+        </ss-row>
+      </clickable-image>
+
+      <clickable-image id='_settingsRow' ss-shape='rounded' ss-skew='false' default-color='~clear' highlight-color='#FFD20A29' on-click='ClickedSettings' pref-width='30' pref-height='5.6'>
+        <ss-row pref-width='30' pref-height='5.6' child-align='MiddleLeft' spacing='1.6' pad-left='2'>
+          <image src='#SettingsIcon' image-color='~muted' preserve-aspect='true' pref-width='2.8' pref-height='2.8' />
+          <text text='Settings' color='~foreground' font-size='3.2' bold='true' align='CaplineLeft' />
+        </ss-row>
+      </clickable-image>
+
+      <clickable-image id='_aboutRow' ss-shape='rounded' ss-skew='false' default-color='~clear' highlight-color='#FFD20A29' on-click='ClickedAbout' pref-width='30' pref-height='5.6'>
+        <ss-row pref-width='30' pref-height='5.6' child-align='MiddleLeft' spacing='1.6' pad-left='2'>
+          <image src='ScoreSaber.Resources.info.png' image-color='~muted' preserve-aspect='true' pref-width='2.8' pref-height='2.8' />
+          <text text='About' color='~foreground' font-size='3.2' bold='true' align='CaplineLeft' />
+        </ss-row>
+      </clickable-image>
+    </ss-col>
+  </modal>
+</bg>

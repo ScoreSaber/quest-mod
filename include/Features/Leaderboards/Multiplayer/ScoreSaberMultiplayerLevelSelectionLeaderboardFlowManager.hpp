@@ -1,4 +1,5 @@
 #pragma once
+#include <System/Object.hpp>
 
 #include <GlobalNamespace/LevelSelectionNavigationController.hpp>
 #include <GlobalNamespace/MainFlowCoordinator.hpp>

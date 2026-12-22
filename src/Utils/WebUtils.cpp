@@ -8,6 +8,7 @@
 #include <tuple>
 
 #include <System/Action.hpp>
+#include <System/String.hpp>
 #include <UnityEngine/Networking/DownloadHandler.hpp>
 #include <UnityEngine/Networking/DownloadHandlerTexture.hpp>
 #include <UnityEngine/Networking/UnityWebRequest.hpp>
@@ -24,8 +25,6 @@
 #include <libcurl/shared/easy.h>
 #include "logging.hpp"
 
-// #include "gif_read.h"
-
 using namespace GlobalNamespace;
 using namespace UnityEngine;
 using namespace StringUtils;
@@ -38,7 +37,6 @@ using namespace StringUtils;
     (std::string("ScoreSaber-Quest/") + VERSION) \
         .c_str()
 
-#include "gif-lib/shared/gif_lib.h"
 struct Gif
 {
     Gif(std::string& text)
@@ -47,10 +45,8 @@ struct Gif
         : data(reinterpret_cast<std::vector<char>&>(vec)), datastream(&this->data){};
     Gif(std::vector<char>& vec)
         : data(vec), datastream(&this->data){};
-    Gif(Array<char>* array)
-        : data(array), datastream(&this->data){};
     Gif(Array<uint8_t>* array)
-        : Gif(reinterpret_cast<Array<char>*>(array)){};
+        : data(array), datastream(&this->data){};
     Gif(ArrayW<uint8_t> array)
         : Gif(static_cast<Array<uint8_t>*>(array)){};
     ~Gif()
@@ -183,9 +179,10 @@ struct Gif
             this->std::basic_streambuf<CharT, TraitsT>::setg(vec.data(), vec.data(), vec.data() + vec.size());
         }
 
-        vectorwrapbuf(Array<CharT>*& arr)
+        vectorwrapbuf(Array<uint8_t>*& arr)
         {
-            this->std::basic_streambuf<CharT, TraitsT>::setg(arr->_values, arr->_values, arr->_values + arr->get_Length());
+            char* begin = reinterpret_cast<char*>(arr->_values);
+            this->std::basic_streambuf<CharT, TraitsT>::setg(begin, begin, begin + arr->max_length);
         }
     };
 
@@ -672,7 +669,7 @@ namespace WebUtils
         co_yield reinterpret_cast<System::Collections::IEnumerator*>(www->SendWebRequest());
         while(!www->isDone)
             co_yield nullptr;
-        auto downloadHandlerTexture = il2cpp_utils::cast<UnityEngine::Networking::DownloadHandlerTexture>(www->get_downloadHandler());
+        auto downloadHandlerTexture = i2c::cast<UnityEngine::Networking::DownloadHandlerTexture*>(www->get_downloadHandler());
         if(www->result != UnityEngine::Networking::UnityWebRequest::Result::Success)
         {
             ERROR("Failed to download image from url {:s} with error messages {:s} and {:s}", url, www->error, downloadHandlerTexture->GetErrorMsg());

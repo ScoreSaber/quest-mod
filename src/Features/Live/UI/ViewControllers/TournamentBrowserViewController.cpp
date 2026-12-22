@@ -1,3 +1,4 @@
+#include <beatsaber-hook/shared/listw.hpp>
 #include "Features/Live/UI/ViewControllers/TournamentBrowserViewController.hpp"
 
 #include "Features/Live/Compete/UI/Cells/CompeteTournamentCell.hpp"

@@ -2,7 +2,6 @@
 
 #include "Features/Leaderboards/Domain/ScoreSaberBeatmapKey.hpp"
 
-#include <GlobalNamespace/BeatmapCharacteristicSO.hpp>
 #include <GlobalNamespace/BeatmapDifficultyMethods.hpp>
 
 using namespace GlobalNamespace;
@@ -20,14 +19,22 @@ namespace ScoreSaber::Features::Leaderboards::Services
         }
     }
 
-    void LeaderboardPlayerScoreCache::Remember(const ScoreSaber::Data::LeaderboardQuery& query, const std::string& playerId, const std::optional<ScoreSaber::Data::Score>& score)
+    void LeaderboardPlayerScoreCache::ctor(ScoreSaber::Features::Realms::RealmSelection* realms)
+    {
+        INVOKE_CTOR();
+        _realms = realms;
+    }
+
+    void LeaderboardPlayerScoreCache::Remember(const ScoreSaber::Data::LeaderboardQuery& query, const std::string& playerId, const std::optional<ScoreSaber::Data::Score>& score, std::optional<int> realmId)
     {
         if (playerId.empty())
         {
             return;
         }
 
-        std::string key = CreateKey(query.songHash, query.gameMode, query.difficulty, query.realmId, playerId);
+        std::optional<int> resolvedRealmId = realmId.has_value() ? realmId : (_realms ? _realms->Id() : std::nullopt);
+        std::string key = CreateKey(query.songHash, query.gameMode, query.difficulty, resolvedRealmId, playerId);
+        std::lock_guard lock(_mutex);
         if (!score.has_value())
         {
             _scores.erase(key);
@@ -45,11 +52,13 @@ namespace ScoreSaber::Features::Leaderboards::Services
             return false;
         }
 
+        std::optional<int> realmId = _realms ? _realms->Id() : std::nullopt;
         std::string key = CreateKey(songHash.value(),
-                                    "Solo" + std::string(beatmapKey.beatmapCharacteristic->serializedName),
+                                    ScoreSaber::Utils::ScoreSaberBeatmapKey::ToGameMode(beatmapKey),
                                     BeatmapDifficultyMethods::DefaultRating(beatmapKey.difficulty),
-                                    std::nullopt,
+                                    realmId,
                                     playerId);
+        std::lock_guard lock(_mutex);
         auto itr = _scores.find(key);
         if (itr == _scores.end())
         {

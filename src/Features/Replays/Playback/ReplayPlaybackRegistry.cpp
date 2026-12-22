@@ -1,3 +1,4 @@
+#include "Utils/SafePtr.hpp"
 #include "Features/Replays/Playback/ReplayPlaybackRegistry.hpp"
 
 namespace ScoreSaber::ReplaySystem::Playback::ReplayPlaybackRegistry

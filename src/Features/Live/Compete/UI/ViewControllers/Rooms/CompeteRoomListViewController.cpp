@@ -1,3 +1,4 @@
+#include <beatsaber-hook/shared/listw.hpp>
 #include "Features/Live/Compete/UI/ViewControllers/Rooms/CompeteRoomListViewController.hpp"
 
 #include "Features/Live/Compete/UI/Cells/CompeteRoomCell.hpp"

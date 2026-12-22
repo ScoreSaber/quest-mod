@@ -1,4 +1,5 @@
 #pragma once
+#include <System/Object.hpp>
 
 #include "Core/Api/ScoreSaberApiClient.hpp"
 #include "Features/Live/Cancellation.hpp"

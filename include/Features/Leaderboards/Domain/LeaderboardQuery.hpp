@@ -25,6 +25,5 @@ namespace ScoreSaber::Data
         LeaderboardQueryScope scope = LeaderboardQueryScope::Global;
         std::string countries;
         bool hideNoArrows = false;
-        std::optional<int> realmId;
     };
 }

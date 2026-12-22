@@ -7,6 +7,7 @@
 #include "Core/Gameplay/ScoreSaberPlayOutcome.hpp"
 #include "Core/ScoreSaberRuntimeInfo.hpp"
 #include "Features/Players/Services/GameSessionService.hpp"
+#include "Features/ScoreSubmission/Domain/ScoreSaberUploadData.hpp"
 #include <custom-types/shared/macros.hpp>
 #include <lapiz/shared/macros.hpp>
 #include <optional>
@@ -20,6 +21,7 @@ namespace ScoreSaber::Features::ScoreSubmission::Services
         std::string uploadVersionHash;
         int multipliedScore = 0;
         std::string serializedScoreData;
+        ScoreSaber::Data::Private::ScoreSaberUploadData uploadData;
     };
 }
 

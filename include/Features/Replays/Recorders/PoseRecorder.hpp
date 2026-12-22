@@ -1,4 +1,5 @@
 #pragma once
+#include <System/Object.hpp>
 
 #include "Features/Live/Replay/LiveReplayStreamingService.hpp"
 #include "Features/Replays/Format/ReplayFile.hpp"
@@ -25,6 +26,7 @@ DECLARE_CLASS_CODEGEN_INTERFACES(
     std::vector<Data::Private::VRPoseGroup> _vrPoseGroup;
     bool _recording;
 public:
+    int PoseCount() const { return static_cast<int>(_vrPoseGroup.size()); }
     std::vector<Data::Private::VRPoseGroup> Export();
     void StopRecording();
 };

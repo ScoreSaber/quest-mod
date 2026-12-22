@@ -4,6 +4,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -88,22 +89,49 @@ namespace ScoreSaber::Features::Live::Compete::Packets::Handlers
             }
 
             std::unordered_map<std::string, const V1::LiveRoomPlayerState*> states;
+            std::unordered_set<std::string> activePlayerIds;
+            for (const auto& pid : room->PlayerIds)
+            {
+                if (!pid.empty())
+                {
+                    activePlayerIds.insert(pid);
+                }
+            }
             for (const auto& state : room->PlayerStates)
             {
-                states[state.PlayerId] = &state;
+                if (!state.PlayerId.empty())
+                {
+                    states[state.PlayerId] = &state;
+                    activePlayerIds.insert(state.PlayerId);
+                }
             }
 
             auto localPlayerId = session.LocalPlayerId();
             std::vector<Domain::CompetePlayer> players;
             players.reserve(tournamentRoom->players.size());
-            bool localReady = tournamentRoom->localPlayerReady;
+            bool localReady = false;
 
             for (const auto& player : tournamentRoom->players)
             {
                 auto it = states.find(player.playerId);
-                if (it == states.end())
+                bool hasState = it != states.end();
+                bool isActive = hasState || (!player.playerId.empty() && activePlayerIds.count(player.playerId) > 0);
+                if (!hasState)
                 {
-                    players.push_back(player);
+                    if (player.isLocalPlayer && isActive)
+                    {
+                        localReady = tournamentRoom->localPlayerReady;
+                    }
+                    players.push_back(Domain::CompetePlayer{
+                        .name = player.name,
+                        .status = isActive ? player.status : "Offline",
+                        .teamId = player.teamId,
+                        .rank = player.rank,
+                        .isLocalPlayer = player.isLocalPlayer,
+                        .playerId = player.playerId,
+                        .isBot = player.isBot,
+                        .avatarUrl = player.avatarUrl,
+                        .isActive = isActive});
                     continue;
                 }
 
@@ -122,7 +150,8 @@ namespace ScoreSaber::Features::Live::Compete::Packets::Handlers
                     .isLocalPlayer = isLocal,
                     .playerId = player.playerId,
                     .isBot = state.IsBot,
-                    .avatarUrl = player.avatarUrl});
+                    .avatarUrl = player.avatarUrl,
+                    .isActive = true});
             }
 
             auto updated = std::make_shared<Domain::CompeteRoom>(tournamentRoom->WithPlayers(std::move(players), localReady));

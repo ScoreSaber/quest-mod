@@ -75,11 +75,6 @@ namespace ScoreSaber::ReplaySystem::UI
         });
     }
 
-    void ResultsViewReplayButtonController::WaitForReplay()
-    {
-        SetReplayReady(_replayReady);
-    }
-
     void ResultsViewReplayButtonController::Dispose()
     {
         if(_resultsViewController) {
@@ -125,7 +120,6 @@ namespace ScoreSaber::ReplaySystem::UI
 
     void ResultsViewReplayButtonController::SetReplayReady(bool ready)
     {
-        _replayReady = ready;
         if (watchReplayButton)
         {
             watchReplayButton->interactable = ready;

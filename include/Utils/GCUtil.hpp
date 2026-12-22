@@ -1,7 +1,7 @@
 #pragma once
 
 #include <utility>
-#include <beatsaber-hook/shared/utils/il2cpp-functions.hpp>
+#include <beatsaber-hook/shared/api.hpp>
 
 
 // Helper traits to extract the signature from a callable.
@@ -34,7 +34,7 @@ struct function_traits<R(Args...)> {
 };
 
 
-// A type-erased function wrapper similar to std::function, but using il2cpp_functions::gc_alloc_fixed and il2cpp_functions::gc_free_fixed.
+// A type-erased function wrapper similar to std::function, but using i2c::functions::gc_alloc_fixed and i2c::functions::gc_free_fixed.
 // Ensures all captured variables of a lambda are still known by the GC
 template<typename Signature>
 class gc_aware_function;
@@ -49,8 +49,8 @@ public:
     template<typename F>
     gc_aware_function(F f)
     {
-        il2cpp_functions::Init();
-        void *wrapped = il2cpp_functions::gc_alloc_fixed(sizeof(Callable<F>));
+        i2c::functions::initialize();
+        void *wrapped = i2c::functions::gc_alloc_fixed(sizeof(Callable<F>));
         callable_ = new (wrapped) Callable<F>(std::move(f));
     }
 
@@ -96,7 +96,8 @@ public:
 
     // Invoke the stored callable.
     R operator()(Args... args) const {
-        THROW_UNLESS(callable_);
+        if (!callable_)
+            throw i2c::trace_exception("gc_aware_function callable is null");
         return callable_->invoke(args...);
     }
 private:
@@ -118,13 +119,12 @@ private:
             return f_(args...);
         }
         virtual CallableBase* clone() const override {
-            void *wrapped = il2cpp_functions::gc_alloc_fixed(sizeof(Callable<F>));
+            void *wrapped = i2c::functions::gc_alloc_fixed(sizeof(Callable<F>));
             return new (wrapped) Callable<F>(f_);
         }
         virtual void destroy() override {
-            // Manually call the destructor then free the memory.
             this->~Callable();
-            il2cpp_functions::gc_free_fixed(this);
+            i2c::functions::gc_free_fixed(this);
         }
     };
 

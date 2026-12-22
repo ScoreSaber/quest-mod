@@ -1,11 +1,11 @@
 #include "Features/Replays/Recorders/MetadataRecorder.hpp"
 #include "Core/Gameplay/ScoreSaberGameplayModifiers.hpp"
+#include "Features/Leaderboards/Domain/ScoreSaberBeatmapKey.hpp"
 #include "Features/Replays/Format/ReplayFile.hpp"
 #include <BeatSaber/GameSettings/Controller.hpp>
 #include <BeatSaber/GameSettings/ControllerProfile.hpp>
 #include <GlobalNamespace/BeatmapLevel.hpp>
 #include <GlobalNamespace/AudioTimeSyncController.hpp>
-#include <GlobalNamespace/BeatmapCharacteristicSO.hpp>
 #include <GlobalNamespace/BeatmapDifficulty.hpp>
 #include <GlobalNamespace/BeatmapDifficultyMethods.hpp>
 #include <GlobalNamespace/BeatmapObjectSpawnMovementData.hpp>
@@ -67,7 +67,7 @@ namespace ScoreSaber::ReplaySystem::Recorders
         metadata->Version = version("3.1.0");
         metadata->LevelID = (string)_gameplayCoreSceneSetupData->beatmapLevel->levelID;
         metadata->Difficulty = BeatmapDifficultyMethods::DefaultRating(_gameplayCoreSceneSetupData->beatmapKey.difficulty);
-        metadata->Characteristic = (string)_gameplayCoreSceneSetupData->beatmapKey.beatmapCharacteristic->serializedName;
+        metadata->Characteristic = ScoreSaber::Utils::ScoreSaberBeatmapKey::GetCharacteristicName(_gameplayCoreSceneSetupData->beatmapKey);
         metadata->Environment = (string)_gameplayCoreSceneSetupData->targetEnvironmentInfo->serializedName;
         metadata->Modifiers = ScoreSaber::Core::Gameplay::ScoreSaberGameplayModifiers::ToCodeList(_gameplayCoreSceneSetupData->gameplayModifiers, -1);
         metadata->NoteSpawnOffset = _beatmapObjectSpawnControllerInitData->noteJumpValue;

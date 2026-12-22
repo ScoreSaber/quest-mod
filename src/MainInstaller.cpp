@@ -12,7 +12,7 @@
 #include "Core/BeatSaver/BeatSaverService.hpp"
 #include "Core/Configuration/SettingsService.hpp"
 #include "Core/Presentation/RemoteImageService.hpp"
-#include "Core/Presentation/ScoreSaberUIMaterials.hpp"
+#include "Core/Presentation/UIAnimator.hpp"
 #include <Zenject/DiContainer.hpp>
 #include <Zenject/FromBinderNonGeneric.hpp>
 
@@ -23,10 +23,9 @@ namespace ScoreSaber
     void MainInstaller::InstallBindings()
     {
         auto container = Container;
-        container->Bind<Core::Configuration::SettingsService*>()->AsSingle();
         container->Bind<Core::BeatSaver::BeatSaverService*>()->AsSingle();
         container->BindInterfacesAndSelfTo<Core::Presentation::RemoteImageService*>()->AsSingle();
-        container->Bind<Core::Presentation::ScoreSaberUIMaterials*>()->AsSingle();
+        container->BindInterfacesAndSelfTo<Core::Presentation::UIAnimator*>()->AsSingle();
         container->Install<Features::Players::PlayersFeatureInstaller*>();
         container->Install<ReplaySystem::ReplayFeatureInstaller*>();
         container->Install<Features::Leaderboards::LeaderboardFeatureInstaller*>();

@@ -1,6 +1,6 @@
 #include "Core/BeatSaver/BeatSaverModels.hpp"
 
-#include <beatsaber-hook/shared/config/rapidjson-utils.hpp>
+#include <beatsaber-hook/shared/rapidjson.hpp>
 
 namespace ScoreSaber::Core::BeatSaver
 {

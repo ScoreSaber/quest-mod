@@ -41,7 +41,7 @@ namespace ScoreSaber::Features::Live::Compete::UI::Components
         void Bind(UnityEngine::MonoBehaviour* coroutineHost, HMUI::ImageView* coverImage, UnityEngine::UI::LayoutElement* textColumnLayout,
                   TMPro::TextMeshProUGUI* nameText, TMPro::TextMeshProUGUI* detailText, TMPro::TextMeshProUGUI* difficultyText,
                   UnityEngine::RectTransform* contentTransform);
-        void SetSong(const std::shared_ptr<Domain::CompeteSongSelection>& song);
+        bool SetSong(const std::shared_ptr<Domain::CompeteSongSelection>& song);
         void RefreshVisuals();
 
       private:

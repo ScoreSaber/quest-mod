@@ -9,6 +9,7 @@ namespace ScoreSaber::Services::ReplayService
     {
         std::vector<char> replay;
         float failTime = 0.0f;
+        std::shared_ptr<Data::Private::ReplayFile> replayFile;
     };
 
     extern std::vector<char> CurrentSerializedReplay;

@@ -28,7 +28,7 @@ namespace ScoreSaber::ReplaySystem::Recorders
         INVOKE_CTOR();
         _audioTimeSyncController = audioTimeSyncController;
         auto gamePause = container->TryResolve<IGamePause*>();
-        _gamePause = gamePause ? il2cpp_utils::try_cast<GamePause>(gamePause).value_or(nullptr) : nullptr;
+        _gamePause = gamePause ? i2c::try_cast<GamePause*>(gamePause) : nullptr;
     }
 
     void PauseEventRecorder::Initialize()
@@ -86,5 +86,17 @@ namespace ScoreSaber::ReplaySystem::Recorders
     {
         FinishOpenPause();
         return _pauseEvents;
+    }
+
+    vector<PauseEvent> PauseEventRecorder::Snapshot() const
+    {
+        vector<PauseEvent> snapshot = _pauseEvents;
+        if (_paused)
+        {
+            int64_t duration = std::max<int64_t>(0, static_cast<int64_t>(std::llround((Time::get_realtimeSinceStartup() - _pauseRealtime) * 1000.0f)));
+            int64_t unixEndTime = std::max(_pauseUnixStartTime, UnixTimeMilliseconds());
+            snapshot.push_back(PauseEvent{_pauseSongTime, duration, _pauseUnixStartTime, unixEndTime});
+        }
+        return snapshot;
     }
 } // namespace ScoreSaber::ReplaySystem::Recorders

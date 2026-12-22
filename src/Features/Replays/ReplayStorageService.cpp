@@ -7,7 +7,6 @@
 #include "Utils/StringUtils.hpp"
 #include "logging.hpp"
 #include "static.hpp"
-#include <GlobalNamespace/BeatmapCharacteristicSO.hpp>
 #include <GlobalNamespace/BeatmapDifficultySerializedMethods.hpp>
 #include <fstream>
 
@@ -33,7 +32,11 @@ namespace ScoreSaber::ReplaySystem
         std::string ReplayPathFor(const std::string& playerId, const std::string& songHash, GlobalNamespace::BeatmapKey beatmapKey)
         {
             std::string difficulty = GlobalNamespace::BeatmapDifficultySerializedMethods::SerializedName(beatmapKey.difficulty);
-            std::string characteristic = beatmapKey.beatmapCharacteristic ? (std::string)beatmapKey.beatmapCharacteristic->serializedName : "Unknown";
+            std::string characteristic = ScoreSaber::Utils::ScoreSaberBeatmapKey::GetCharacteristicName(beatmapKey);
+            if (characteristic.empty())
+            {
+                characteristic = "Unknown";
+            }
             return ScoreSaber::Static::REPLAY_DIR + "/" +
                    ScoreSaber::Services::FileService::SanitizeReplayFileNameComponent(playerId, 80) + "-" +
                    ScoreSaber::Services::FileService::SanitizeReplayFileNameComponent(songHash, 80) + "-" +
@@ -78,6 +81,39 @@ namespace ScoreSaber::ReplaySystem
         return !GetExistingReplayPath(beatmapLevel, beatmapKey, score, legacyReplayFileName).empty();
     }
 
+    bool ReplayStorageService::LocalReplayExists(const std::string& playerId, const ScoreSaber::Data::LeaderboardDetails& leaderboard)
+    {
+        if (playerId.empty() || leaderboard.songHash.empty())
+        {
+            return false;
+        }
+        std::string difficulty = GlobalNamespace::BeatmapDifficultySerializedMethods::SerializedName(leaderboard.BeatmapDifficulty());
+        std::string characteristic = leaderboard.CharacteristicName();
+        std::string path = ScoreSaber::Static::REPLAY_DIR + "/" +
+                           ScoreSaber::Services::FileService::SanitizeReplayFileNameComponent(playerId, 80) + "-" +
+                           ScoreSaber::Services::FileService::SanitizeReplayFileNameComponent(leaderboard.songHash, 80) + "-" +
+                           ScoreSaber::Services::FileService::SanitizeReplayFileNameComponent(difficulty, 40) + "-" +
+                           ScoreSaber::Services::FileService::SanitizeReplayFileNameComponent(characteristic, 80) + ".dat";
+        return fileexists(path);
+    }
+
+    std::optional<std::vector<char>> ReplayStorageService::ReadLocalReplay(const std::string& playerId, const std::string& songHash, GlobalNamespace::BeatmapKey beatmapKey)
+    {
+        std::string replayPath = ReplayPathFor(playerId, songHash, beatmapKey);
+        if (!fileexists(replayPath))
+        {
+            return std::nullopt;
+        }
+        std::ifstream replayFile(replayPath, std::ios::binary | std::ios::ate);
+        if (!replayFile.good()) return std::nullopt;
+        auto fileEnd = replayFile.tellg();
+        if (fileEnd <= 0 || static_cast<std::size_t>(fileEnd) > ReplayLimits::MaxCompressedReplayBytes) return std::nullopt;
+        std::vector<char> replayData(static_cast<std::size_t>(fileEnd));
+        replayFile.seekg(0);
+        if (!replayFile.read(replayData.data(), replayData.size())) return std::nullopt;
+        return replayData;
+    }
+
     std::optional<std::vector<char>> ReplayStorageService::ReadLocalReplay(GlobalNamespace::BeatmapLevel* beatmapLevel, GlobalNamespace::BeatmapKey beatmapKey, const ScoreSaber::Data::Score& score, const std::string& legacyReplayFileName)
     {
         std::string replayPath = GetExistingReplayPath(beatmapLevel, beatmapKey, score, legacyReplayFileName);
@@ -116,37 +152,6 @@ namespace ScoreSaber::ReplaySystem
         }
 
         return replayData;
-    }
-
-    void ReplayStorageService::SaveLocalReplay(const std::string& playerId, GlobalNamespace::BeatmapKey beatmapKey, const std::vector<char>& replay)
-    {
-        if (!ScoreSaber::Data::Private::Settings::saveLocalReplays || replay.empty())
-        {
-            return;
-        }
-
-        if (replay.size() > ReplayLimits::MaxCompressedReplayBytes)
-        {
-            ERROR("Not saving oversized local replay: {} bytes", replay.size());
-            return;
-        }
-
-        try
-        {
-            ScoreSaber::Services::FileService::EnsurePaths();
-            std::string songHash = ScoreSaber::Utils::ScoreSaberBeatmapKey::GetSongHash(beatmapKey);
-            std::ofstream file(ReplayPathFor(playerId, songHash, beatmapKey), std::ios::binary);
-            file.write(replay.data(), replay.size());
-        }
-        catch (const std::exception& exception)
-        {
-            ERROR("Failed to write local replay: {:s}", exception.what());
-        }
-    }
-
-    std::string ReplayStorageService::GetReplayPath(const std::string& playerId, const std::string& songHash, GlobalNamespace::BeatmapKey beatmapKey)
-    {
-        return ReplayPathFor(playerId, songHash, beatmapKey);
     }
 
     std::string ReplayStorageService::GetExistingReplayPath(GlobalNamespace::BeatmapLevel* beatmapLevel, GlobalNamespace::BeatmapKey beatmapKey, const ScoreSaber::Data::Score& score, const std::string& legacyReplayFileName)

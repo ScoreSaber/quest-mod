@@ -9,7 +9,7 @@
 #include <UnityEngine/RuntimeAnimatorController.hpp>
 #include <algorithm>
 #include <limits>
-#include <metacore/shared/internals.hpp>
+#include <metacore-bs/shared/internals.hpp>
 
 using namespace UnityEngine;
 using namespace ScoreSaber::Data::Private;
@@ -29,7 +29,8 @@ namespace ScoreSaber::ReplaySystem::Playback
         _audioTimeSyncController = audioTimeSyncController;
         _comboController = comboController;
         // _comboUIController = comboUIController;
-        _comboUIController = UnityEngine::Resources::FindObjectsOfTypeAll<GlobalNamespace::ComboUIController*>()->First();
+        auto comboUIs = UnityEngine::Resources::FindObjectsOfTypeAll<GlobalNamespace::ComboUIController*>();
+        _comboUIController = comboUIs && !comboUIs.empty() ? comboUIs[0] : nullptr;
         auto replayFile = replayContext->GetReplayFile();
         _sortedNoteEvents = replayFile->noteKeyframes;
         _sortedComboEvents = replayFile->comboKeyframes;

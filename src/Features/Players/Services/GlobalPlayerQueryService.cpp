@@ -2,65 +2,41 @@
 
 #include "Core/Api/ScoreSaberApiClient.hpp"
 #include "Features/Players/Domain/PlayerListQuery.hpp"
-#include "logging.hpp"
+
+#include <algorithm>
 
 DEFINE_TYPE(ScoreSaber::Features::Players::Services, GlobalPlayerQueryService);
 
 namespace ScoreSaber::Features::Players::Services
 {
-    namespace
-    {
-        ScoreSaber::Data::PlayerQueryScope QueryScopeFor(ScoreSaber::Data::GlobalPlayerScope scope)
-        {
-            switch (scope)
-            {
-                case ScoreSaber::Data::GlobalPlayerScope::AroundPlayer:
-                    return ScoreSaber::Data::PlayerQueryScope::AroundPlayer;
-                case ScoreSaber::Data::GlobalPlayerScope::Friends:
-                    return ScoreSaber::Data::PlayerQueryScope::Friends;
-                case ScoreSaber::Data::GlobalPlayerScope::Country:
-                    return ScoreSaber::Data::PlayerQueryScope::Country;
-                case ScoreSaber::Data::GlobalPlayerScope::Region:
-                    return ScoreSaber::Data::PlayerQueryScope::Region;
-                default:
-                    return ScoreSaber::Data::PlayerQueryScope::Global;
-            }
-        }
-
-        ScoreSaber::Data::PlayerListQuery BuildQuery(ScoreSaber::Data::GlobalPlayerScope scope, int page)
-        {
-            ScoreSaber::Data::PlayerListQuery query;
-            query.page = page;
-            query.limit = scope == ScoreSaber::Data::GlobalPlayerScope::AroundPlayer ? 6 : 5;
-            query.scope = QueryScopeFor(scope);
-            return query;
-        }
-    }
-
-    void GlobalPlayerQueryService::ctor(GameSessionService* gameSessionService)
+    void GlobalPlayerQueryService::ctor()
     {
         INVOKE_CTOR();
-        _gameSessionService = gameSessionService;
     }
 
-    ScoreSaber::Data::GlobalPlayerPage GlobalPlayerQueryService::GetPlayerPage(ScoreSaber::Data::GlobalPlayerScope scope, int page)
+    Data::GlobalPlayerPage GlobalPlayerQueryService::GetPlayerPage(Data::GlobalPlayerScope scope, int page, const std::string& search)
     {
-        ScoreSaber::Data::GlobalPlayerPage playerPage;
+        Data::PlayerListQuery query;
+        query.page = std::max(1, page);
+        query.limit = PageSize;
+        switch (scope)
+        {
+            case Data::GlobalPlayerScope::AroundPlayer: query.scope = Data::PlayerQueryScope::AroundPlayer; break;
+            case Data::GlobalPlayerScope::Friends: query.scope = Data::PlayerQueryScope::Friends; break;
+            case Data::GlobalPlayerScope::Country: query.scope = Data::PlayerQueryScope::Country; break;
+            case Data::GlobalPlayerScope::Region: query.scope = Data::PlayerQueryScope::Region; break;
+            default: query.scope = Data::PlayerQueryScope::Global; break;
+        }
+        query.search = search;
+
+        Core::Api::ScoreSaberApiClient apiClient;
+        auto result = apiClient.GetPlayers(query);
+
+        Data::GlobalPlayerPage playerPage;
         playerPage.scope = scope;
-        playerPage.page = page;
-
-        try
-        {
-            ScoreSaber::Core::Api::ScoreSaberApiClient apiClient;
-            ScoreSaber::Data::PlayerListQuery query = BuildQuery(scope, page);
-            std::optional<ScoreSaber::Data::GameSession> session = _gameSessionService->GetGameSession();
-            playerPage.players = apiClient.GetPlayers(query, session.has_value() ? &session.value() : nullptr).items;
-        }
-        catch (const std::exception& exception)
-        {
-            ERROR("Failed to load ScoreSaber global players: {:s}", exception.what());
-        }
-
+        playerPage.page = query.page;
+        playerPage.totalPages = std::max(1, result.metadata.totalPages);
+        playerPage.players = std::move(result.items);
         return playerPage;
     }
 }

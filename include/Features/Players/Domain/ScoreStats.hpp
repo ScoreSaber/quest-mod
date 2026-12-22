@@ -8,11 +8,18 @@ namespace ScoreSaber::Data
     {
         ScoreStats();
 
-        long totalScore;
-        long totalRankedScore;
-        double averageRankedAccuracy;
-        int totalPlayCount;
-        int rankedPlayCount;
-        int replaysWatched;
+        long totalScore = 0;
+        long totalRankedScore = 0;
+        double averageRankedAccuracy = 0.0;
+        double weightedAverageAccuracy = 0.0;
+        double completionAccuracy = 0.0;
+        int totalPlayCount = 0;
+        int totalPlayedLeaderboards = 0;
+        int rankedPlayCount = 0;
+        int replaysWatched = 0;
+        int rankChange = 0;
+        std::string deviceHmd;
+        std::string deviceControllerLeft;
+        std::string deviceControllerRight;
     };
 }

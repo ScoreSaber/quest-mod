@@ -15,6 +15,21 @@ namespace ScoreSaber::Features::Leaderboards
         _leaderboardSession->SelectScope(scope, filterAroundCountry);
     }
 
+    void LeaderboardInteractionController::TogglePlayerPlays()
+    {
+        _leaderboardSession->TogglePlayerPlays();
+    }
+
+    void LeaderboardInteractionController::TogglePlayerPlaysSort(Data::PlayerPlaysSortField field)
+    {
+        _leaderboardSession->TogglePlayerPlaysSort(field);
+    }
+
+    void LeaderboardInteractionController::SetPlayerPlaysFilter(Data::PlayerPlaysFilter filter)
+    {
+        _leaderboardSession->SetPlayerPlaysFilter(filter);
+    }
+
     void LeaderboardInteractionController::PageUp()
     {
         _leaderboardSession->PageUp();
@@ -23,10 +38,5 @@ namespace ScoreSaber::Features::Leaderboards
     void LeaderboardInteractionController::PageDown()
     {
         _leaderboardSession->PageDown();
-    }
-
-    bool LeaderboardInteractionController::CanPageUp() const
-    {
-        return _leaderboardSession->Page() > 1;
     }
 }

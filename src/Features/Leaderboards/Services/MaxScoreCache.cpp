@@ -29,7 +29,6 @@ namespace ScoreSaber::Utils {
 
     void MaxScoreCache::GetMaxScore(BeatmapLevel* beatmapLevel, BeatmapKey beatmapKey, const function<void(int)> &callback) {
         if (!beatmapLevel ||
-            !beatmapKey.beatmapCharacteristic ||
             !beatmapKey.levelId ||
             !_beatmapDataLoader ||
             !_beatmapLevelsModel ||
@@ -86,8 +85,7 @@ namespace ScoreSaber::Utils {
                                     nullptr, // ::GlobalNamespace::IEnvironmentInfo *originalEnvironmentInfo
                                     beatmapLevelDataVersion,// ::GlobalNamespace::BeatmapLevelDataVersion beatmapLevelDataVersion
                                     nullptr, // ::GlobalNamespace::GameplayModifiers *gameplayModifiers,
-                                    nullptr, // ::GlobalNamespace::PlayerSpecificSettings *playerSpecificSettings,
-                                    false// bool enableBeatmapDataCaching
+                                    nullptr // ::GlobalNamespace::PlayerSpecificSettings *playerSpecificSettings
                                 ), std::function(gc_aware_function(
                                     [self, beatmapKeySafe, callback](IReadonlyBeatmapData *beatmapData) {
                                         if (!self || !beatmapData)

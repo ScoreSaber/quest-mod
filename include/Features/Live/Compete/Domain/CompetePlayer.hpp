@@ -14,6 +14,7 @@ namespace ScoreSaber::Features::Live::Compete::Domain
         std::string playerId;
         bool isBot = false;
         std::string avatarUrl;
+        bool isActive = true;
 
         std::string DisplayName() const
         {

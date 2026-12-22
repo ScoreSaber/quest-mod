@@ -83,7 +83,7 @@ namespace ScoreSaber::Features::Live::Compete::UI::FlowCoordinators
 
         System::Action* MakeAction(std::function<void()> callback)
         {
-            return custom_types::MakeDelegate<System::Action*>(classof(System::Action*), std::move(callback));
+            return custom_types::MakeDelegate<System::Action*>(i2c::class_of<System::Action*>(), std::move(callback));
         }
     }
 
@@ -166,7 +166,7 @@ namespace ScoreSaber::Features::Live::Compete::UI::FlowCoordinators
         {
             SetTitle("ScoreSaber Compete", HMUI::ViewController::AnimationType::None);
             showBackButton = true;
-            ProvideInitialViewControllers(_modeSelectionViewController.unsafePtr(), nullptr, nullptr, nullptr, nullptr);
+            ProvideInitialViewControllers(_modeSelectionViewController.unsafe_ptr(), nullptr, nullptr, nullptr, nullptr);
         }
     }
 
@@ -210,19 +210,19 @@ namespace ScoreSaber::Features::Live::Compete::UI::FlowCoordinators
             return;
         }
 
-        if (topViewController == _roomViewController.unsafePtr())
+        if (topViewController == _roomViewController.unsafe_ptr())
         {
             BackToRooms();
             return;
         }
 
-        if (topViewController == _roomListViewController.unsafePtr())
+        if (topViewController == _roomListViewController.unsafe_ptr())
         {
             BackToTournaments();
             return;
         }
 
-        if (topViewController == _tournamentBrowserViewController.unsafePtr() || topViewController == _codeEntryViewController.unsafePtr())
+        if (topViewController == _tournamentBrowserViewController.unsafe_ptr() || topViewController == _codeEntryViewController.unsafe_ptr())
         {
             BackToModeSelection();
             return;
@@ -239,7 +239,7 @@ namespace ScoreSaber::Features::Live::Compete::UI::FlowCoordinators
     void CompeteFlowCoordinator::SelectJoinViaCode()
     {
         _codeEntryViewController->Reset();
-        PresentViewController(_codeEntryViewController.unsafePtr(), nullptr, HMUI::ViewController::AnimationDirection::Horizontal, false);
+        PresentViewController(_codeEntryViewController.unsafe_ptr(), nullptr, HMUI::ViewController::AnimationDirection::Horizontal, false);
     }
 
     void CompeteFlowCoordinator::RefreshTournaments()
@@ -277,8 +277,8 @@ namespace ScoreSaber::Features::Live::Compete::UI::FlowCoordinators
 
     void CompeteFlowCoordinator::BackToModeSelection()
     {
-        auto top = topViewController.unsafePtr();
-        if (top == _tournamentBrowserViewController.unsafePtr() || top == _codeEntryViewController.unsafePtr())
+        auto top = topViewController.unsafe_ptr();
+        if (top == _tournamentBrowserViewController.unsafe_ptr() || top == _codeEntryViewController.unsafe_ptr())
         {
             _selectedTournament.reset();
             DismissViewController(top, HMUI::ViewController::AnimationDirection::Horizontal, nullptr, false);
@@ -287,16 +287,16 @@ namespace ScoreSaber::Features::Live::Compete::UI::FlowCoordinators
 
     void CompeteFlowCoordinator::BackToTournaments()
     {
-        if (IsTop(_roomListViewController.unsafePtr()))
+        if (IsTop(_roomListViewController.unsafe_ptr()))
         {
             _selectedTournament.reset();
-            DismissViewController(_roomListViewController.unsafePtr(), HMUI::ViewController::AnimationDirection::Horizontal, nullptr, false);
+            DismissViewController(_roomListViewController.unsafe_ptr(), HMUI::ViewController::AnimationDirection::Horizontal, nullptr, false);
         }
     }
 
     void CompeteFlowCoordinator::BackToRooms()
     {
-        if (IsTop(_roomViewController.unsafePtr()))
+        if (IsTop(_roomViewController.unsafe_ptr()))
         {
             LeaveRoomView(true);
         }
@@ -343,7 +343,7 @@ namespace ScoreSaber::Features::Live::Compete::UI::FlowCoordinators
 
         if (present)
         {
-            PresentWithLoading(_tournamentBrowserViewController.unsafePtr(), "Loading tournaments...", [this](const CancellationToken& token) {
+            PresentWithLoading(_tournamentBrowserViewController.unsafe_ptr(), "Loading tournaments...", [this](const CancellationToken& token) {
                 auto tournaments = _directoryService->GetActiveTournaments(token);
                 Utils::Async::Main([this, tournaments = std::move(tournaments)] { _tournamentBrowserViewController->SetTournaments(tournaments); });
             });
@@ -373,7 +373,7 @@ namespace ScoreSaber::Features::Live::Compete::UI::FlowCoordinators
         std::string tournamentId = _selectedTournament->id;
         if (present)
         {
-            PresentWithLoading(_roomListViewController.unsafePtr(), "Loading rooms...", [this, tournamentId](const CancellationToken& token) {
+            PresentWithLoading(_roomListViewController.unsafe_ptr(), "Loading rooms...", [this, tournamentId](const CancellationToken& token) {
                 auto rooms = _directoryService->GetJoinableRooms(tournamentId, token);
                 Utils::Async::Main([this, rooms = std::move(rooms)] { _roomListViewController->SetRooms(rooms); });
             });
@@ -405,7 +405,7 @@ namespace ScoreSaber::Features::Live::Compete::UI::FlowCoordinators
     {
         _roomTransitioning = true;
         PresentWithLoading(
-            _roomViewController.unsafePtr(), "Joining room...",
+            _roomViewController.unsafe_ptr(), "Joining room...",
             [this, room, roomAlreadyLoaded](const CancellationToken& token) {
                 _selectedRoom = roomAlreadyLoaded ? room : std::make_shared<Domain::CompeteRoom>(_directoryService->GetRoom(room->tournamentId, room->id, token));
                 _ludusSession->ConnectAndJoin(_selectedRoom, token);
@@ -419,7 +419,7 @@ namespace ScoreSaber::Features::Live::Compete::UI::FlowCoordinators
 
                 _gameplaySetupViewController->Setup(false, true, true, false,
                                                     GlobalNamespace::PlayerSettingsPanelController::PlayerSettingsPanelLayout::Singleplayer);
-                SetLeftScreenViewController(_gameplaySetupViewController.unsafePtr(), HMUI::ViewController::AnimationType::In);
+                SetLeftScreenViewController(_gameplaySetupViewController.unsafe_ptr(), HMUI::ViewController::AnimationType::In);
                 ShowPlayersPanel(HMUI::ViewController::AnimationType::In);
             },
             [this] { RoomTransitionFinished(); }, std::move(failed));
@@ -444,7 +444,7 @@ namespace ScoreSaber::Features::Live::Compete::UI::FlowCoordinators
         CancellationToken token = _loadingCancellation->Token();
         _loadingTransitioning = true;
         _loadingViewController->SetMessage(loadingMessage);
-        PresentViewController(_loadingViewController.unsafePtr(), nullptr, HMUI::ViewController::AnimationDirection::Horizontal, false);
+        PresentViewController(_loadingViewController.unsafe_ptr(), nullptr, HMUI::ViewController::AnimationDirection::Horizontal, false);
 
         Utils::Async::Run([this, viewController, load = std::move(load), beforeShowTarget = std::move(beforeShowTarget),
                            finishedCallback = std::move(finishedCallback), failedCallback = std::move(failedCallback), token] {
@@ -501,9 +501,9 @@ namespace ScoreSaber::Features::Live::Compete::UI::FlowCoordinators
                         failedCallback(message);
                     }
 
-                    if (IsTop(_loadingViewController.unsafePtr()))
+                    if (IsTop(_loadingViewController.unsafe_ptr()))
                     {
-                        DismissViewController(_loadingViewController.unsafePtr(), HMUI::ViewController::AnimationDirection::Horizontal, nullptr, false);
+                        DismissViewController(_loadingViewController.unsafe_ptr(), HMUI::ViewController::AnimationDirection::Horizontal, nullptr, false);
                     }
                 });
             }
@@ -522,7 +522,7 @@ namespace ScoreSaber::Features::Live::Compete::UI::FlowCoordinators
 
     void CompeteFlowCoordinator::DrainPromptQueue()
     {
-        if (_competeGameplayState->IsLiveGameplayActive() || !IsTop(_roomViewController.unsafePtr()) || !_roomViewController->ReadyForPrompt() ||
+        if (_competeGameplayState->IsLiveGameplayActive() || !IsTop(_roomViewController.unsafe_ptr()) || !_roomViewController->ReadyForPrompt() ||
             _roomTransitioning || _promptShowing)
         {
             return;
@@ -591,7 +591,7 @@ namespace ScoreSaber::Features::Live::Compete::UI::FlowCoordinators
 
     bool CompeteFlowCoordinator::CanRenderRoomUi()
     {
-        return !_competeGameplayState->IsLiveGameplayActive() && IsTop(_roomViewController.unsafePtr());
+        return !_competeGameplayState->IsLiveGameplayActive() && IsTop(_roomViewController.unsafe_ptr());
     }
 
     void CompeteFlowCoordinator::RenderRoomUi(const Domain::CompeteRoom& room, bool songChanged)
@@ -653,19 +653,19 @@ namespace ScoreSaber::Features::Live::Compete::UI::FlowCoordinators
 
     void CompeteFlowCoordinator::HandleRoomWasClosed(const std::string& roomCloseStatus)
     {
-        if (_roomTransitioning && IsTop(_loadingViewController.unsafePtr()) && IsTournamentJoinBlockedStatus(roomCloseStatus))
+        if (_roomTransitioning && IsTop(_loadingViewController.unsafe_ptr()) && IsTournamentJoinBlockedStatus(roomCloseStatus))
         {
             return;
         }
 
-        if (IsTop(_roomViewController.unsafePtr()))
+        if (IsTop(_roomViewController.unsafe_ptr()))
         {
             LeaveRoomView(false);
             RefreshRoomsAfterClose(roomCloseStatus);
             return;
         }
 
-        if (_roomTransitioning && IsTop(_loadingViewController.unsafePtr()))
+        if (_roomTransitioning && IsTop(_loadingViewController.unsafe_ptr()))
         {
             if (_loadingCancellation)
             {
@@ -675,7 +675,7 @@ namespace ScoreSaber::Features::Live::Compete::UI::FlowCoordinators
             _selectedRoom.reset();
             _loadingTransitioning = false;
             _roomTransitioning = false;
-            DismissViewController(_loadingViewController.unsafePtr(), HMUI::ViewController::AnimationDirection::Horizontal, nullptr, false);
+            DismissViewController(_loadingViewController.unsafe_ptr(), HMUI::ViewController::AnimationDirection::Horizontal, nullptr, false);
             if (!_selectedTournament)
             {
                 _codeEntryViewController->SetStatus(roomCloseStatus.empty() ? "That room could not be joined." : roomCloseStatus);
@@ -722,14 +722,14 @@ namespace ScoreSaber::Features::Live::Compete::UI::FlowCoordinators
         SetLeftScreenViewController(nullptr, HMUI::ViewController::AnimationType::Out);
         SetRightScreenViewController(nullptr, HMUI::ViewController::AnimationType::Out);
         _roomTransitioning = true;
-        DismissViewController(_roomViewController.unsafePtr(), HMUI::ViewController::AnimationDirection::Horizontal,
+        DismissViewController(_roomViewController.unsafe_ptr(), HMUI::ViewController::AnimationDirection::Horizontal,
                               MakeAction([this] { RoomTransitionFinished(); }), false);
     }
 
     void CompeteFlowCoordinator::ShowPlayersPanel(HMUI::ViewController::AnimationType animationType)
     {
         _rightPanelShowingLeaderboard = false;
-        SetRightScreenViewController(_playerListViewController.unsafePtr(), animationType);
+        SetRightScreenViewController(_playerListViewController.unsafe_ptr(), animationType);
     }
 
     void CompeteFlowCoordinator::ShowLeaderboardPanel(HMUI::ViewController::AnimationType animationType)
@@ -741,7 +741,7 @@ namespace ScoreSaber::Features::Live::Compete::UI::FlowCoordinators
             return;
         }
 
-        SetRightScreenViewController(_platformLeaderboardViewController.unsafePtr(), animationType);
+        SetRightScreenViewController(_platformLeaderboardViewController.unsafe_ptr(), animationType);
     }
 
     bool CompeteFlowCoordinator::RefreshRoomLeaderboard()
@@ -758,7 +758,7 @@ namespace ScoreSaber::Features::Live::Compete::UI::FlowCoordinators
             return false;
         }
 
-        _platformLeaderboardViewController->SetData(byref(beatmapKey));
+        _platformLeaderboardViewController->SetData(by_ref(beatmapKey));
         return true;
     }
 
@@ -769,7 +769,7 @@ namespace ScoreSaber::Features::Live::Compete::UI::FlowCoordinators
             GlobalNamespace::BeatmapKey beatmapKey = _levelSelectionNavigationController->beatmapKey;
             if (beatmapKey.levelId && ::ScoreSaber::Utils::ScoreSaberBeatmapKey::IsSupported(beatmapKey))
             {
-                _platformLeaderboardViewController->SetData(byref(beatmapKey));
+                _platformLeaderboardViewController->SetData(by_ref(beatmapKey));
                 return;
             }
         }
@@ -790,7 +790,7 @@ namespace ScoreSaber::Features::Live::Compete::UI::FlowCoordinators
             return;
         }
 
-        if (!_selectedRoom || countdown->matchId != _selectedRoom->id || !IsTop(_roomViewController.unsafePtr()))
+        if (!_selectedRoom || countdown->matchId != _selectedRoom->id || !IsTop(_roomViewController.unsafe_ptr()))
         {
             return;
         }
@@ -860,6 +860,6 @@ namespace ScoreSaber::Features::Live::Compete::UI::FlowCoordinators
 
     bool CompeteFlowCoordinator::IsTop(HMUI::ViewController* viewController)
     {
-        return topViewController.unsafePtr() == viewController;
+        return topViewController.unsafe_ptr() == viewController;
     }
 }

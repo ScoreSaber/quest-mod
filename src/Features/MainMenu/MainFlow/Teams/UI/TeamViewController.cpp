@@ -1,3 +1,4 @@
+#include <beatsaber-hook/shared/listw.hpp>
 #include "Features/MainMenu/MainFlow/Teams/UI/TeamViewController.hpp"
 #include "Utils/TeamUtils.hpp"
 #include "Utils/UIUtils.hpp"
@@ -55,27 +56,19 @@ namespace ScoreSaber::UI::ViewControllers
         if (firstActivation)
         {
             gameObject->AddComponent<HMUI::Touchable*>();
-            auto headerHorizontal = CreateHorizontalLayoutGroup(transform);
-            auto headerRectTransform = headerHorizontal->rectTransform;
-            headerRectTransform->anchoredPosition = Vector2(0, 45.0f);
-            headerRectTransform->sizeDelta = Vector2(-40.0f, 0.0f);
-            SetPreferredSize(headerHorizontal, 40.0f, 10.0f);
-            headerHorizontal->childAlignment = TextAnchor::MiddleCenter;
-            auto headerText = CreateText(headerHorizontal->transform, "Team and Contributors");
-            SetPreferredSize(headerText, 40.0f, 10.0f);
-            headerText->alignment = TMPro::TextAlignmentOptions::Center;
-            headerText->fontSize = 7.0f;
-            auto headerBG = headerHorizontal->gameObject->AddComponent<Backgroundable*>();
-            headerBG->ApplyBackground("round-rect-panel");
-            headerBG->ApplyAlpha(0.5f);
 
             auto segmentedHorizontal = CreateHorizontalLayoutGroup(transform);
-            SetPreferredSize(segmentedHorizontal, 80.0f, 6.0f);
-            segmentedHorizontal->rectTransform->anchoredPosition = Vector2(0, 35.0f);
-            auto segmentedController = CreateTextSegmentedControl(segmentedHorizontal->transform, {0, 0}, {0, 0}, {}, std::bind(&TeamViewController::Show, this, std::placeholders::_1));
+            auto segRect = segmentedHorizontal->rectTransform;
+            segRect->set_anchorMin({0.5f, 0.5f});
+            segRect->set_anchorMax({0.5f, 0.5f});
+            segRect->set_pivot({0.5f, 0.5f});
+            segRect->set_sizeDelta({112.0f, 7.0f});
+            segRect->set_anchoredPosition({0.0f, 32.0f});
+            segmentedHorizontal->set_childAlignment(TextAnchor::MiddleCenter);
+            auto segmentedController = CreateTextSegmentedControl(segmentedHorizontal->transform, {0, 0}, {112.0f, 6.5f}, {}, std::bind(&TeamViewController::Show, this, std::placeholders::_1));
 
             segmentedController->_overrideCellSize = true;
-            segmentedController->_fontSize *= 0.75f;
+            segmentedController->_fontSize = 3.0f;
 
             auto teamAndContributorsNames = ListW<StringW>::New();
             teamAndContributorsNames.push_back("BACKEND");
@@ -89,9 +82,9 @@ namespace ScoreSaber::UI::ViewControllers
             teamAndContributorsNames.push_back("CAT");
             teamAndContributorsNames.push_back("CCT");
 
-            segmentedController->SetTexts(teamAndContributorsNames.getPtr()->i___System__Collections__Generic__IReadOnlyList_1_T_(), nullptr);
+            segmentedController->SetTexts(teamAndContributorsNames->i___System__Collections__Generic__IReadOnlyList_1_T_(), nullptr);
 
-            creditTabs = Array<UnityW<GameObject>>::NewLength(teamAndContributorsNames.size());
+            creditTabs = ArrayW<UnityW<GameObject>>::New(teamAndContributorsNames.size());
 
             if (TeamUtils::IsLoaded())
             {
@@ -128,7 +121,7 @@ namespace ScoreSaber::UI::ViewControllers
         }
 
         // it exists
-        int length = creditTabs->get_Length();
+        int length = creditTabs->max_length;
         for (int i = 0; i < length; i++)
         {
             auto theTab = creditTabs->_values[i];
@@ -145,8 +138,12 @@ namespace ScoreSaber::UI::ViewControllers
     {
         auto rootTab = CreateVerticalLayoutGroup(transform);
         rootTab->padding = RectOffset::New_ctor(4, 4, 4, 4);
-        rootTab->rectTransform->anchoredPosition = Vector2(0, -10.0f);
-        rootTab->rectTransform->sizeDelta = Vector2(0, -5.0f);
+        auto rootRect = rootTab->rectTransform;
+        rootRect->set_anchorMin({0.5f, 0.5f});
+        rootRect->set_anchorMax({0.5f, 0.5f});
+        rootRect->set_pivot({0.5f, 0.5f});
+        rootRect->set_sizeDelta({112.0f, 60.0f});
+        rootRect->set_anchoredPosition({0.0f, -4.0f});
         rootTab->childForceExpandWidth = true;
         rootTab->childControlWidth = true;
         auto rootBG = rootTab->gameObject->AddComponent<Backgroundable*>();
@@ -156,7 +153,7 @@ namespace ScoreSaber::UI::ViewControllers
         UnityEngine::GameObject* scrollViewGO = CreateScrollView(rootTab->transform);
         auto externalComponents = scrollViewGO->GetComponent<ExternalComponents*>();
         auto scrollView = externalComponents->Get<HMUI::ScrollView*>();
-        SetPreferredSize(scrollView, 115, -1);
+        SetPreferredSize(scrollView, 104.0f, 52.0f);
         auto viewport = scrollView->_viewport;
         viewport->sizeDelta = {0, 0};
         auto scrollRectT = scrollViewGO->GetComponent<RectTransform*>();
@@ -164,13 +161,15 @@ namespace ScoreSaber::UI::ViewControllers
         auto gridParentHorizon = CreateHorizontalLayoutGroup(scrollViewGO->transform);
         gridParentHorizon->childForceExpandWidth = true;
         gridParentHorizon->childControlWidth = true;
-        SetPreferredSize(gridParentHorizon, 115, -1);
+        SetPreferredSize(gridParentHorizon, 94.0f, -1);
         auto gridParent = CreateVerticalLayoutGroup(gridParentHorizon->transform);
-        SetPreferredSize(gridParent, 115, -1);
+        SetPreferredSize(gridParent, 94.0f, -1);
 
         auto grid = CreateGridLayoutGroup(gridParent->transform);
-        grid->cellSize = Vector2(30, 15);
-        grid->spacing = Vector2(3, 3);
+        grid->cellSize = Vector2(29.0f, 14.0f);
+        grid->spacing = Vector2(2.5f, 3.0f);
+        grid->constraint = GridLayoutGroup::Constraint::FixedColumnCount;
+        grid->constraintCount = 3;
         grid->startAxis = GridLayoutGroup::Axis::Horizontal;
         grid->startCorner = GridLayoutGroup::Corner::UpperLeft;
         auto& members = TeamUtils::get_members(teamAndContributorsNamesIdentifiers[idx]);

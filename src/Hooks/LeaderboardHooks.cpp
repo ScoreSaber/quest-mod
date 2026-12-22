@@ -1,63 +1,49 @@
-#include <GlobalNamespace/GameplayModifiers.hpp>
-#include <GlobalNamespace/PlatformLeaderboardsModel.hpp>
 #include <GlobalNamespace/BeatmapLevelsModel.hpp>
-#include <GlobalNamespace/LevelCompletionResults.hpp>
-#include <GlobalNamespace/MultiplayerLevelScenesTransitionSetupDataSO.hpp>
-#include <GlobalNamespace/StandardLevelScenesTransitionSetupDataSO.hpp>
 #include <GlobalNamespace/LeaderboardTableView.hpp>
+#include <GlobalNamespace/LevelCompletionResults.hpp>
+#include <GlobalNamespace/LevelStatsView.hpp>
 #include <GlobalNamespace/LoadingControl.hpp>
-#include <GlobalNamespace/PlatformLeaderboardViewController.hpp>
-#include <HMUI/IconSegmentedControl.hpp>
-#include <HMUI/SegmentedControl.hpp>
-#include <System/Guid.hpp>
-#include <System/String.hpp>
-#include <beatsaber-hook/shared/utils/hooking.hpp>
 #include <GlobalNamespace/MenuTransitionsHelper.hpp>
+#include <GlobalNamespace/MultiplayerLevelScenesTransitionSetupData.hpp>
+#include <GlobalNamespace/PlatformLeaderboardViewController.hpp>
+#include <GlobalNamespace/PlatformLeaderboardsModel.hpp>
+#include <GlobalNamespace/StandardLevelScenesTransitionSetupData.hpp>
+#include <HMUI/SegmentedControl.hpp>
 #include <UnityEngine/GameObject.hpp>
+#include <beatsaber-hook/shared/hooking.hpp>
 #include <bsml/shared/Helpers/getters.hpp>
-#include <metacore/shared/game.hpp>
 
-#include "hooks.hpp"
-#include "Data/Private/Settings.hpp"
-#include "Features/Leaderboards/UI/ScoreSaberLeaderboardView.hpp"
-#include "Features/ScoreSubmission/Services/ScoreSubmissionService.hpp"
-#include "Features/Leaderboards/UI/Components/CellClicker.hpp"
 #include "Features/Leaderboards/Domain/ScoreSaberBeatmapKey.hpp"
-#include <algorithm>
+#include "Features/Leaderboards/UI/ScoreSaberLeaderboardView.hpp"
+#include "Features/Replays/PendingReplayLauncher.hpp"
+#include "Features/ScoreSubmission/Services/ScoreSubmissionService.hpp"
+#include "hooks.hpp"
 
 using namespace HMUI;
-using namespace UnityEngine;
-using namespace UnityEngine::UI;
 using namespace GlobalNamespace;
-using namespace ScoreSaber;
-using namespace ScoreSaber::CustomTypes::Components;
 using namespace ScoreSaber::UI::Other;
-
-int _lastScopeIndex = 0;
 
 MAKE_AUTO_HOOK_MATCH(
     PlatformLeaderboardViewController_DidActivate,
     &GlobalNamespace::PlatformLeaderboardViewController::DidActivate, void,
     GlobalNamespace::PlatformLeaderboardViewController* self,
-    bool firstActivation, bool addedToHeirarchy, bool screenSystemEnabling)
+    bool firstActivation, bool addedToHierarchy, bool screenSystemEnabling)
 {
     bool useScoreSaber = ScoreSaber::Utils::ScoreSaberBeatmapKey::IsSupported(self->_beatmapKey);
     if (useScoreSaber)
-        ScoreSaber::UI::Other::ScoreSaberLeaderboardView::EarlyDidActivate(self, firstActivation, addedToHeirarchy, screenSystemEnabling);
+    {
+        ScoreSaberLeaderboardView::EarlyDidActivate(self, firstActivation, addedToHierarchy, screenSystemEnabling);
+    }
 
-    PlatformLeaderboardViewController_DidActivate(self, firstActivation, addedToHeirarchy, screenSystemEnabling);
+    PlatformLeaderboardViewController_DidActivate(self, firstActivation, addedToHierarchy, screenSystemEnabling);
 
-    if (useScoreSaber) {
-        ScoreSaber::UI::Other::ScoreSaberLeaderboardView::DidActivate(self, firstActivation, addedToHeirarchy, screenSystemEnabling);
-        auto segmentedControl = self->_scopeSegmentedControl;
-        if (segmentedControl)
-        {
-            int cellCount = segmentedControl->_dataItems.size();
-            if (cellCount > 0)
-            {
-                segmentedControl->SelectCellWithNumber(std::clamp(_lastScopeIndex, 0, cellCount - 1));
-            }
-        }
+    if (useScoreSaber)
+    {
+        ScoreSaberLeaderboardView::DidActivate(self, firstActivation, addedToHierarchy, screenSystemEnabling);
+    }
+    else
+    {
+        ScoreSaberLeaderboardView::HideForUnsupportedMap(self);
     }
 }
 
@@ -68,93 +54,99 @@ MAKE_AUTO_HOOK_MATCH(
     bool removedFromHierarchy, bool screenSystemEnabling)
 {
     PlatformLeaderboardViewController_DidDeactivate(self, removedFromHierarchy, screenSystemEnabling);
-    ScoreSaber::UI::Other::ScoreSaberLeaderboardView::DidDeactivate();
+    ScoreSaberLeaderboardView::DidDeactivate();
 }
 
-MAKE_AUTO_HOOK_MATCH(PlatformLeaderboardViewController_Refresh,
-                     &GlobalNamespace::PlatformLeaderboardViewController::Refresh,
-                     void, GlobalNamespace::PlatformLeaderboardViewController* self,
-                     bool showLoadingIndicator, bool clear)
+MAKE_AUTO_HOOK_MATCH(
+    PlatformLeaderboardViewController_Refresh,
+    &GlobalNamespace::PlatformLeaderboardViewController::Refresh,
+    void, GlobalNamespace::PlatformLeaderboardViewController* self,
+    bool showLoadingIndicator, bool clear)
 {
-    if (!ScoreSaber::Utils::ScoreSaberBeatmapKey::IsSupported(self->_beatmapKey)) {
+    if (!ScoreSaber::Utils::ScoreSaberBeatmapKey::IsSupported(self->_beatmapKey))
+    {
+        ScoreSaberLeaderboardView::HideForUnsupportedMap(self);
         PlatformLeaderboardViewController_Refresh(self, showLoadingIndicator, clear);
         return;
     }
 
-    for (auto holder : ScoreSaberLeaderboardView::_cellClickingImages) {
-        if (!holder || !holder.ptr() || !holder->gameObject) {
-            continue;
-        }
+    ScoreSaberLeaderboardView::EnsureActiveForSupportedMap(self);
 
-        CellClicker* existingCellClicker = holder->gameObject->GetComponent<CellClicker*>();
-        if (existingCellClicker) {
-            GameObject::Destroy(existingCellClicker);
-        }
+    if (self->_loadingControl)
+    {
+        self->_loadingControl->Hide();
     }
 
-    self->_hasScoresData = false;
-    self->_scores = System::Collections::Generic::List_1<LeaderboardTableView::ScoreData*>::New_ctor();
-    self->_leaderboardTableView->SetScores(self->_scores, self->_playerScorePos[(int)self->getStaticF__scoresScope()]);
-    self->_loadingControl->ShowLoading(System::String::getStaticF_Empty());
-    BeatmapLevelsModel* _beatmapLevelsModel = BSML::Helpers::GetDiContainer()->Resolve<BeatmapLevelsModel*>();
-    BeatmapLevel* beatmapLevel = _beatmapLevelsModel->GetBeatmapLevel(self->_beatmapKey.levelId);
-    static int unique_id = 0;
-    ScoreSaber::UI::Other::ScoreSaberLeaderboardView::RefreshLeaderboard(beatmapLevel, self->_beatmapKey, self->_leaderboardTableView, self->getStaticF__scoresScope(), self->_loadingControl, ++unique_id);
+    auto* beatmapLevelsModel = BSML::Helpers::GetDiContainer()->Resolve<BeatmapLevelsModel*>();
+    BeatmapLevel* beatmapLevel = beatmapLevelsModel->GetBeatmapLevel(self->_beatmapKey.levelId, false);
+    static int uniqueId = 0;
+    ScoreSaberLeaderboardView::RefreshLeaderboard(beatmapLevel, self->_beatmapKey, self->_leaderboardTableView, self->getStaticF__scoresScope(), self->_loadingControl, ++uniqueId);
 }
 
-MAKE_AUTO_HOOK_MATCH(PlatformLeaderboardViewController_HandleScopeSegmentedControlDidSelectCell, &GlobalNamespace::PlatformLeaderboardViewController::HandleScopeSegmentedControlDidSelectCell, void,
-                     PlatformLeaderboardViewController* self, SegmentedControl* segmentedControl, int cellNumber)
+MAKE_AUTO_HOOK_MATCH(
+    PlatformLeaderboardViewController_RefreshLevelStats,
+    &GlobalNamespace::PlatformLeaderboardViewController::RefreshLevelStats,
+    void, GlobalNamespace::PlatformLeaderboardViewController* self)
 {
-    if (!ScoreSaber::Utils::ScoreSaberBeatmapKey::IsSupported(self->_beatmapKey)) {
+    if (ScoreSaberLeaderboardView::IsShowingForSupportedMap() && ScoreSaber::Utils::ScoreSaberBeatmapKey::IsSupported(self->_beatmapKey))
+    {
+        if (self->_levelStatsView)
+        {
+            self->_levelStatsView->get_gameObject()->SetActive(false);
+        }
+        return;
+    }
+    PlatformLeaderboardViewController_RefreshLevelStats(self);
+}
+
+MAKE_AUTO_HOOK_MATCH(
+    PlatformLeaderboardViewController_HandleScopeSegmentedControlDidSelectCell,
+    &GlobalNamespace::PlatformLeaderboardViewController::HandleScopeSegmentedControlDidSelectCell, void,
+    PlatformLeaderboardViewController* self, SegmentedControl* segmentedControl, int cellNumber)
+{
+    if (!ScoreSaber::Utils::ScoreSaberBeatmapKey::IsSupported(self->_beatmapKey))
+    {
         PlatformLeaderboardViewController_HandleScopeSegmentedControlDidSelectCell(self, segmentedControl, cellNumber);
         return;
     }
-
-    bool filterAroundCountry = false;
-    switch (cellNumber)
-    {
-        case 0: {
-            self->setStaticF__scoresScope(PlatformLeaderboardsModel::ScoresScope::Global);
-            break;
-        }
-        case 1: {
-            self->setStaticF__scoresScope(PlatformLeaderboardsModel::ScoresScope::AroundPlayer);
-            break;
-        }
-        case 2: {
-            self->setStaticF__scoresScope(PlatformLeaderboardsModel::ScoresScope::Friends);
-            break;
-        }
-        case 3: {
-            self->setStaticF__scoresScope(PlatformLeaderboardsModel::ScoresScope::Global);
-            filterAroundCountry = ScoreSaber::Data::Private::Settings::enableCountryLeaderboards;
-            break;
-        }
-    }
-    _lastScopeIndex = cellNumber;
-    ScoreSaber::UI::Other::ScoreSaberLeaderboardView::ChangeScope(self->getStaticF__scoresScope(), filterAroundCountry);
 }
 
-MAKE_AUTO_HOOK_MATCH(StandardLevelScenesTransitionSetupDataSO_Finish, &GlobalNamespace::StandardLevelScenesTransitionSetupDataSO::Finish, void,
-                     GlobalNamespace::StandardLevelScenesTransitionSetupDataSO* self,
-                     GlobalNamespace::LevelCompletionResults* levelCompletionResults)
+MAKE_AUTO_HOOK_MATCH(
+    MenuTransitionsHelper_HandleMainGameSceneDidFinish,
+    &GlobalNamespace::MenuTransitionsHelper::HandleMainGameSceneDidFinish, void,
+    GlobalNamespace::MenuTransitionsHelper* self,
+    GlobalNamespace::StandardLevelScenesTransitionSetupData* standardLevelScenesTransitionSetupData,
+    GlobalNamespace::LevelCompletionResults* levelCompletionResults)
 {
-    auto scoreSubmissionService = BSML::Helpers::GetDiContainer()->TryResolve<ScoreSaber::Features::ScoreSubmission::Services::ScoreSubmissionService*>();
-    if (scoreSubmissionService)
+    auto container = BSML::Helpers::GetDiContainer();
+    if (container)
     {
-        scoreSubmissionService->HandleStandardLevelFinished(self, levelCompletionResults);
+        if (auto scoreSubmissionService = container->TryResolve<ScoreSaber::Features::ScoreSubmission::Services::ScoreSubmissionService*>())
+        {
+            scoreSubmissionService->HandleStandardLevelFinished(standardLevelScenesTransitionSetupData, levelCompletionResults);
+        }
+        if (auto pendingReplayLauncher = container->TryResolve<ScoreSaber::ReplaySystem::PendingReplayLauncher*>())
+        {
+            pendingReplayLauncher->HandleStandardLevelFinished(standardLevelScenesTransitionSetupData, levelCompletionResults);
+        }
     }
-    StandardLevelScenesTransitionSetupDataSO_Finish(self, levelCompletionResults);
+    MenuTransitionsHelper_HandleMainGameSceneDidFinish(self, standardLevelScenesTransitionSetupData, levelCompletionResults);
 }
 
-MAKE_AUTO_HOOK_MATCH(MultiplayerLevelScenesTransitionSetupDataSO_Finish, &GlobalNamespace::MultiplayerLevelScenesTransitionSetupDataSO::Finish, void,
-                     GlobalNamespace::MultiplayerLevelScenesTransitionSetupDataSO* self,
-                     GlobalNamespace::MultiplayerResultsData* multiplayerResultsData)
+MAKE_AUTO_HOOK_MATCH(
+    LeaderboardHooks_MenuTransitionsHelper_HandleMultiplayerLevelDidFinish,
+    &GlobalNamespace::MenuTransitionsHelper::HandleMultiplayerLevelDidFinish, void,
+    GlobalNamespace::MenuTransitionsHelper* self,
+    GlobalNamespace::MultiplayerLevelScenesTransitionSetupData* multiplayerLevelScenesTransitionSetupData,
+    GlobalNamespace::MultiplayerResultsData* multiplayerResultsData)
 {
-    auto scoreSubmissionService = BSML::Helpers::GetDiContainer()->TryResolve<ScoreSaber::Features::ScoreSubmission::Services::ScoreSubmissionService*>();
-    if (scoreSubmissionService)
+    auto container = BSML::Helpers::GetDiContainer();
+    if (container)
     {
-        scoreSubmissionService->HandleMultiplayerLevelFinished(self, multiplayerResultsData);
+        if (auto scoreSubmissionService = container->TryResolve<ScoreSaber::Features::ScoreSubmission::Services::ScoreSubmissionService*>())
+        {
+            scoreSubmissionService->HandleMultiplayerLevelFinished(multiplayerLevelScenesTransitionSetupData, multiplayerResultsData);
+        }
     }
-    MultiplayerLevelScenesTransitionSetupDataSO_Finish(self, multiplayerResultsData);
+    LeaderboardHooks_MenuTransitionsHelper_HandleMultiplayerLevelDidFinish(self, multiplayerLevelScenesTransitionSetupData, multiplayerResultsData);
 }

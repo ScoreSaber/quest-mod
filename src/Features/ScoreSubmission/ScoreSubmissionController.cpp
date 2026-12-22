@@ -11,7 +11,7 @@
 #include <GlobalNamespace/MultiplayerPlayerResultsData.hpp>
 #include <GlobalNamespace/PracticeViewController.hpp>
 #include <UnityEngine/Resources.hpp>
-#include <metacore/shared/game.hpp>
+#include <metacore-bs/shared/game.hpp>
 #include <algorithm>
 #include <cctype>
 #include <optional>
@@ -40,7 +40,7 @@ namespace ScoreSaber::Features::ScoreSubmission
 
         struct ScoreSubmissionRequest
         {
-            StringW gameMode;
+            GameMode gameMode;
             BeatmapLevel* beatmapLevel;
             BeatmapKey beatmapKey;
             LevelCompletionResults* results;
@@ -85,20 +85,22 @@ namespace ScoreSaber::Features::ScoreSubmission
             return "unknown";
         }
 
-        bool IsSupportedGameMode(StringW gameMode)
+        bool IsSupportedGameMode(GameMode gameMode)
         {
-            return gameMode == "Solo" || gameMode == "Multiplayer";
+            return gameMode == GameMode::Solo || gameMode == GameMode::Multiplayer;
         }
 
         bool IsPracticeViewActive()
         {
-            auto practiceViewController = UnityEngine::Resources::FindObjectsOfTypeAll<PracticeViewController*>()->FirstOrDefault();
+            auto controllers = UnityEngine::Resources::FindObjectsOfTypeAll<PracticeViewController*>();
+            auto practiceViewController = controllers && !controllers.empty() ? controllers[0] : nullptr;
             return practiceViewController && practiceViewController->isInViewControllerHierarchy;
         }
 
         float GetCurrentSongTime()
         {
-            auto audioTimeSyncController = UnityEngine::Resources::FindObjectsOfTypeAll<AudioTimeSyncController*>()->FirstOrDefault();
+            auto controllers = UnityEngine::Resources::FindObjectsOfTypeAll<AudioTimeSyncController*>();
+            auto audioTimeSyncController = controllers && !controllers.empty() ? controllers[0] : nullptr;
             return audioTimeSyncController ? audioTimeSyncController->songTime : 0.0f;
         }
 
@@ -139,7 +141,7 @@ namespace ScoreSaber::Features::ScoreSubmission
                 return true;
             }
 
-            if (request.results->multipliedScore > playerScore.modifiedScore)
+            if (request.results->score.multiplied > playerScore.modifiedScore)
             {
                 INFO("Score beats cached API PB, showing score upload status");
                 return true;
@@ -193,7 +195,7 @@ namespace ScoreSaber::Features::ScoreSubmission
                 return ScoreSubmissionDecision::WriteReplayOnly("practice run");
             }
 
-            if (request.results->multipliedScore <= 0)
+            if (request.results->score.multiplied <= 0)
             {
                 return ScoreSubmissionDecision::Ignore("score is 0, server would reject it");
             }
@@ -226,6 +228,25 @@ namespace ScoreSaber::Features::ScoreSubmission
             return ScoreSubmissionDecision::SubmitScore(ScoreSubmissionVisibility::Visible, "level cleared");
         }
 
+        bool ShouldSaveLocallyWhenNotSubmitted(ScoreSubmissionRequest const& request)
+        {
+            if (ScoreSaber::ReplaySystem::ReplayStateRegistry::IsPlaybackEnabled())
+            {
+                return false;
+            }
+
+            if (!IsSupportedGameMode(request.gameMode))
+            {
+                return false;
+            }
+
+            if (request.practicing || IsPracticeViewActive())
+            {
+                return false;
+            }
+
+            return request.results->score.multiplied > 0 || request.results->missedCutsCount > 0 || request.results->badCutsCount > 0;
+        }
     }
 
     void ScoreSubmissionController::ctor(Services::ScoreSubmissionWorkflow* submissionWorkflow,
@@ -253,10 +274,10 @@ namespace ScoreSaber::Features::ScoreSubmission
     {
         SafePtr<ScoreSubmissionController> self(this);
         _scoreSubmissionService->RegisterCallbacks(
-            [self](StandardLevelScenesTransitionSetupDataSO* transition, LevelCompletionResults* levelCompletionResults) {
+            [self](StandardLevelScenesTransitionSetupData* transition, LevelCompletionResults* levelCompletionResults) {
                 self->HandleStandardLevelFinished(transition, levelCompletionResults);
             },
-            [self](MultiplayerLevelScenesTransitionSetupDataSO* transition, MultiplayerResultsData* multiplayerResultsData) {
+            [self](MultiplayerLevelScenesTransitionSetupData* transition, MultiplayerResultsData* multiplayerResultsData) {
                 self->HandleMultiplayerLevelFinished(transition, multiplayerResultsData);
             });
     }
@@ -272,24 +293,25 @@ namespace ScoreSaber::Features::ScoreSubmission
         return _isUploading;
     }
 
-    void ScoreSubmissionController::HandleStandardLevelFinished(StandardLevelScenesTransitionSetupDataSO* transition, LevelCompletionResults* levelCompletionResults)
+    void ScoreSubmissionController::HandleStandardLevelFinished(StandardLevelScenesTransitionSetupData* transition, LevelCompletionResults* levelCompletionResults)
     {
         if (!transition || !levelCompletionResults)
         {
             return;
         }
 
-        HandleLevelFinished(transition->gameMode, transition->beatmapLevel, transition->beatmapKey, levelCompletionResults, transition->practiceSettings, GetCurrentSongTime());
+        float playOutcomeTime = levelCompletionResults->endSongTime > 0.0f ? levelCompletionResults->endSongTime : GetCurrentSongTime();
+        HandleLevelFinished(transition->gameMode, transition->beatmapLevel, transition->beatmapKey, levelCompletionResults, transition->practiceSettings, playOutcomeTime);
     }
 
-    void ScoreSubmissionController::HandleLevelFinished(StringW gameMode,
+    void ScoreSubmissionController::HandleLevelFinished(GameMode gameMode,
                                                         BeatmapLevel* beatmapLevel,
                                                         BeatmapKey beatmapKey,
                                                         LevelCompletionResults* levelCompletionResults,
                                                         bool practicing,
                                                         float playOutcomeTime)
     {
-        if (!beatmapLevel || !beatmapKey.beatmapCharacteristic || !levelCompletionResults)
+        if (!beatmapLevel || !beatmapKey.levelId || !levelCompletionResults)
         {
             ERROR("Ignoring score submission with missing beatmap data");
             return;
@@ -304,10 +326,16 @@ namespace ScoreSaber::Features::ScoreSubmission
         switch (decision.action)
         {
             case ScoreSubmissionAction::Ignore:
-                _submissionWorkflow->DiscardReplay();
-                return;
             case ScoreSubmissionAction::WriteReplayOnly:
-                _submissionWorkflow->WriteReplayOnly(request.beatmapLevel, request.beatmapKey, request.results, request.playOutcomeTime);
+                if (ShouldSaveLocallyWhenNotSubmitted(request))
+                {
+                    INFO("Saving non-submitted play locally ({:s})", decision.reason.c_str());
+                    _submissionWorkflow->SaveLocalPlayOnly(request.beatmapLevel, request.beatmapKey, request.results, request.playOutcomeTime, playOutcomeOverride);
+                }
+                else
+                {
+                    _submissionWorkflow->DiscardReplay();
+                }
                 return;
             case ScoreSubmissionAction::SubmitScore: {
                 bool visibleUpload = decision.visibility == ScoreSubmissionVisibility::Visible && ShouldShowUploadStatus(_playerScoreCache, _gameSessionService, request);
@@ -360,7 +388,7 @@ namespace ScoreSaber::Features::ScoreSubmission
             });
     }
 
-    void ScoreSubmissionController::HandleMultiplayerLevelFinished(MultiplayerLevelScenesTransitionSetupDataSO* transition, MultiplayerResultsData* multiplayerResultsData)
+    void ScoreSubmissionController::HandleMultiplayerLevelFinished(MultiplayerLevelScenesTransitionSetupData* transition, MultiplayerResultsData* multiplayerResultsData)
     {
         if (!transition || !transition->beatmapLevel)
         {
@@ -381,6 +409,7 @@ namespace ScoreSaber::Features::ScoreSubmission
             return;
         }
 
-        HandleLevelFinished(transition->gameMode, transition->beatmapLevel, transition->beatmapKey, multiplayerResults->levelCompletionResults, false, GetCurrentSongTime());
+        float playOutcomeTime = multiplayerResults->levelCompletionResults->endSongTime > 0.0f ? multiplayerResults->levelCompletionResults->endSongTime : GetCurrentSongTime();
+        HandleLevelFinished(transition->gameMode, transition->beatmapLevel, transition->beatmapKey, multiplayerResults->levelCompletionResults, false, playOutcomeTime);
     }
 }

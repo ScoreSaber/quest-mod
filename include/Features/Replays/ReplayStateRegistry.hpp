@@ -8,6 +8,5 @@ namespace ScoreSaber::ReplaySystem::ReplayStateRegistry
 
     bool IsPlaybackEnabled();
     bool IsModernPlaybackEnabled();
-    bool IsLegacyPlaybackEnabled();
     void Use(ReplayState replayState);
 }

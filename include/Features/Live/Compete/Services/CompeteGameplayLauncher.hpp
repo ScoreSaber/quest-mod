@@ -1,4 +1,5 @@
 #pragma once
+#include <System/Object.hpp>
 
 #include "Core/Timing/ScoreSaberClock.hpp"
 #include "Features/Live/Cancellation.hpp"

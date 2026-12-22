@@ -51,7 +51,7 @@ namespace ScoreSaber::Features::ScoreSubmission::Services
         _subscribed = true;
     }
 
-    void ScoreSubmissionService::HandleStandardLevelFinished(GlobalNamespace::StandardLevelScenesTransitionSetupDataSO* transition, GlobalNamespace::LevelCompletionResults* levelCompletionResults)
+    void ScoreSubmissionService::HandleStandardLevelFinished(GlobalNamespace::StandardLevelScenesTransitionSetupData* transition, GlobalNamespace::LevelCompletionResults* levelCompletionResults)
     {
         if (!ShouldHandle() || !_standardCallback)
         {
@@ -61,7 +61,7 @@ namespace ScoreSaber::Features::ScoreSubmission::Services
         _standardCallback(transition, levelCompletionResults);
     }
 
-    void ScoreSubmissionService::HandleMultiplayerLevelFinished(GlobalNamespace::MultiplayerLevelScenesTransitionSetupDataSO* transition, GlobalNamespace::MultiplayerResultsData* multiplayerResultsData)
+    void ScoreSubmissionService::HandleMultiplayerLevelFinished(GlobalNamespace::MultiplayerLevelScenesTransitionSetupData* transition, GlobalNamespace::MultiplayerResultsData* multiplayerResultsData)
     {
         if (!ShouldHandle() || !_multiplayerCallback)
         {

@@ -1,32 +1,56 @@
+#include "Utils/SafePtr.hpp"
 #include "Features/Live/Ludus/UI/LiveChatOverlayController.hpp"
 
 #include "logging.hpp"
 
-#include <UnityEngine/Canvas.hpp>
-#include <UnityEngine/Color.hpp>
-#include <UnityEngine/GameObject.hpp>
-#include <UnityEngine/Material.hpp>
-#include <UnityEngine/Quaternion.hpp>
+#include <HMUI/ViewController.hpp>
+#include <UnityEngine/Object.hpp>
 #include <UnityEngine/Renderer.hpp>
-#include <UnityEngine/SceneManagement/Scene.hpp>
 #include <UnityEngine/SceneManagement/SceneManager.hpp>
-#include <UnityEngine/Shader.hpp>
-#include <UnityEngine/Transform.hpp>
-#include <UnityEngine/UI/Image.hpp>
-#include <bsml/shared/Helpers/getters.hpp>
+#include <custom-types/shared/delegate.hpp>
 
 #include <algorithm>
-
-using namespace UnityEngine;
+#include <cmath>
 
 DEFINE_TYPE(ScoreSaber::Features::Live::Ludus::UI, LiveChatOverlayController);
 
 namespace ScoreSaber::Features::Live::Ludus::UI
 {
-    void LiveChatOverlayController::ctor(Core::Configuration::SettingsService* settings,
-                                         Services::LudusSessionService* ludusSession,
-                                         Compete::Services::CompeteGameplayState* competeGameplayState,
-                                         LiveChatFloatingViewController* viewController)
+    namespace
+    {
+        bool IsValidVector(UnityEngine::Vector3 value)
+        {
+            return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
+        }
+
+        bool HasChatMessages(const std::vector<Domain::LiveChatEntry>& messages)
+        {
+            for (auto it = messages.rbegin(); it != messages.rend(); ++it)
+            {
+                if (it->IsChat())
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    UnityEngine::Vector3 LiveChatOverlayController::DefaultPosition()
+    {
+        return {0.0f, 3.55f, 2.65f};
+    }
+
+    UnityEngine::Quaternion LiveChatOverlayController::DefaultRotation()
+    {
+        return UnityEngine::Quaternion::Euler({330.0f, 0.0f, 0.0f});
+    }
+
+    void LiveChatOverlayController::ctor(
+        Core::Configuration::SettingsService* settings,
+        Services::LudusSessionService* ludusSession,
+        Compete::Services::CompeteGameplayState* competeGameplayState,
+        LiveChatFloatingViewController* viewController)
     {
         INVOKE_CTOR();
         _settings = settings;
@@ -37,76 +61,223 @@ namespace ScoreSaber::Features::Live::Ludus::UI
 
     void LiveChatOverlayController::Initialize()
     {
+        auto [position, rotation] = InitialPose();
         _screen = BSML::FloatingScreen::CreateFloatingScreen(
             {LiveChatFloatingViewController::ChatWidth, LiveChatFloatingViewController::ChatHeight},
-            true, {0.0f, 3.75f, 2.5f}, Quaternion::Euler(325.0f, 0.0f, 0.0f));
-        _screen->gameObject->name = "ScoreSaber Live Chat Overlay";
-        UnityEngine::Object::DontDestroyOnLoad(_screen->gameObject);
-
-        auto canvas = _screen->GetComponent<Canvas*>();
-        if (canvas)
+            true,
+            position,
+            rotation);
+        _screen->set_name("ScoreSaber Live Chat Overlay");
+        UnityEngine::Object::DontDestroyOnLoad(_screen->get_gameObject());
+        _canvas = _screen->GetComponent<UnityEngine::Canvas*>();
+        if (_canvas)
         {
-            canvas->sortingOrder = 33;
+            _canvas->set_sortingOrder(33);
         }
+        _raycaster = _screen->GetComponent<VRUIControls::VRGraphicRaycaster*>();
+        _baseScale = _screen->get_transform()->get_localScale();
 
-        _baseScale = _screen->transform->localScale;
-        StyleFloatingScreen();
+        _screen->HandleGrabbed += {&LiveChatOverlayController::OnHandleGrabbed, this};
+        _screen->HandleReleased += {&LiveChatOverlayController::OnHandleReleased, this};
+
+        _gameplaySceneActive = UnityEngine::SceneManagement::SceneManager::GetSceneByName("GameCore").get_isLoaded();
+        _lastLiveGameplayActive = _competeGameplayState && _competeGameplayState->IsLiveGameplayActive();
+
+        SafePtr<LiveChatOverlayController> self(this);
+        _sceneLoadedAction = custom_types::MakeDelegate<UnityEngine::Events::UnityAction_2<UnityEngine::SceneManagement::Scene, UnityEngine::SceneManagement::LoadSceneMode>*>(
+            std::function<void(UnityEngine::SceneManagement::Scene, UnityEngine::SceneManagement::LoadSceneMode)>([self](auto, auto) {
+                if (self) self->RefreshSceneState();
+            }));
+        _sceneUnloadedAction = custom_types::MakeDelegate<UnityEngine::Events::UnityAction_1<UnityEngine::SceneManagement::Scene>*>(
+            std::function<void(UnityEngine::SceneManagement::Scene)>([self](auto) {
+                if (self) self->RefreshSceneState();
+            }));
+        UnityEngine::SceneManagement::SceneManager::add_sceneLoaded(_sceneLoadedAction.ptr());
+        UnityEngine::SceneManagement::SceneManager::add_sceneUnloaded(_sceneUnloadedAction.ptr());
+
+        _lockToggledToken = _viewController->LockToggled.Add([this]() { ToggleLock(); });
+        _resetPoseToken = _viewController->ResetPoseRequested.Add([this]() { ResetPose(); });
+
         ApplyOverlayScale(true);
-        _screen->gameObject->SetActive(false);
 
-        _chatMessagesChangedToken = _ludusSession->ChatMessagesChanged.Add([this](const std::vector<Domain::LiveChatEntry>& messages) { OnChatMessagesChanged(messages); });
-        _statusChangedToken = _ludusSession->StatusChanged.Add([this](const std::string& status) { OnStatusChanged(status); });
-        _viewerListUpdatedToken = _ludusSession->ViewerListUpdated.Add([this](const std::vector<::ScoreSaber::Live::V1::LiveRoomViewerState>& viewers) { StoreViewerCount(static_cast<int>(viewers.size())); });
-        _playerFollowRequestedToken = _ludusSession->PlayerFollowRequested.Add([this](int) { StoreViewerCount(_ludusSession->CurrentViewerCount()); });
+        _screen->SetRootViewController(_viewController, HMUI::ViewController::AnimationType::None);
+        _connectionState = _ludusSession->IsConnectedToLudus();
+        _viewController->SetConnectionState(_connectionState);
+        _viewController->SetOverlayControls(_settings->LiveChatOverlayLocked(), _settings->HasCustomLiveChatOverlayPose(), _gameplaySceneActive);
+        UnityEngine::Canvas::ForceUpdateCanvases();
+
+        _chatMessagesChangedToken = _ludusSession->ChatMessagesChanged.Add([this](const std::vector<Domain::LiveChatEntry>& messages) {
+            OnChatMessagesChanged(messages);
+        });
+        _statusChangedToken = _ludusSession->StatusChanged.Add([this](const std::string& status) {
+            OnStatusChanged(status);
+        });
+        _viewerListUpdatedToken = _ludusSession->ViewerListUpdated.Add([this](const std::vector<::ScoreSaber::Live::V1::LiveRoomViewerState>& viewers) {
+            StoreViewerCount(static_cast<int>(viewers.size()));
+        });
+        _playerFollowRequestedToken = _ludusSession->PlayerFollowRequested.Add([this](int viewerCount) {
+            StoreViewerCount(viewerCount);
+        });
 
         StoreMessages(_ludusSession->CurrentChatMessages());
         StoreViewerCount(_ludusSession->CurrentViewerCount());
-
-        INFO("Live chat overlay initialized. enabled={} connected={}", _settings->LiveChatOverlayEnabled(), _ludusSession->IsConnectedToLudus());
-        ApplyVisibility(false);
+        INFO("Live chat overlay initialized and pre-warmed. enabled={} connected={}", _settings->LiveChatOverlayEnabled(), _ludusSession->IsConnectedToLudus());
+        ApplyVisibility(true);
     }
 
     void LiveChatOverlayController::Tick()
     {
+        if (_gameplaySceneActive)
+        {
+            bool liveGameplayActive = _competeGameplayState && _competeGameplayState->IsLiveGameplayActive();
+            if (liveGameplayActive != _lastLiveGameplayActive)
+            {
+                _lastLiveGameplayActive = liveGameplayActive;
+                ApplyVisibility();
+            }
+            FlushViewStateIfVisible();
+            return;
+        }
+
         ApplyOverlayScale(false);
-        ApplyVisibility(true);
+        ApplyVisibility();
         if (!_visible)
         {
             return;
         }
 
         _viewController->RefreshLayoutSettings();
+        bool connected = _ludusSession->IsConnectedToLudus();
+        if (connected != _connectionState)
+        {
+            _connectionState = connected;
+            _viewController->SetConnectionState(connected);
+        }
+
         StoreViewerCount(_ludusSession->CurrentViewerCount());
         FlushViewStateIfVisible();
     }
 
     void LiveChatOverlayController::Dispose()
     {
-        _ludusSession->ChatMessagesChanged.Remove(_chatMessagesChangedToken);
-        _ludusSession->StatusChanged.Remove(_statusChangedToken);
-        _ludusSession->ViewerListUpdated.Remove(_viewerListUpdatedToken);
-        _ludusSession->PlayerFollowRequested.Remove(_playerFollowRequestedToken);
-
+        if (_sceneLoadedAction)
+        {
+            UnityEngine::SceneManagement::SceneManager::remove_sceneLoaded(_sceneLoadedAction.ptr());
+            _sceneLoadedAction = nullptr;
+        }
+        if (_sceneUnloadedAction)
+        {
+            UnityEngine::SceneManagement::SceneManager::remove_sceneUnloaded(_sceneUnloadedAction.ptr());
+            _sceneUnloadedAction = nullptr;
+        }
+        if (_ludusSession)
+        {
+            _ludusSession->ChatMessagesChanged.Remove(_chatMessagesChangedToken);
+            _ludusSession->StatusChanged.Remove(_statusChangedToken);
+            _ludusSession->ViewerListUpdated.Remove(_viewerListUpdatedToken);
+            _ludusSession->PlayerFollowRequested.Remove(_playerFollowRequestedToken);
+        }
+        if (_viewController)
+        {
+            _viewController->LockToggled.Remove(_lockToggledToken);
+            _viewController->ResetPoseRequested.Remove(_resetPoseToken);
+        }
         if (_screen)
         {
-            UnityEngine::Object::Destroy(_screen->gameObject);
+            _screen->HandleGrabbed -= {&LiveChatOverlayController::OnHandleGrabbed, this};
+            _screen->HandleReleased -= {&LiveChatOverlayController::OnHandleReleased, this};
+            UnityEngine::Object::Destroy(_screen->get_gameObject());
             _screen = nullptr;
         }
+    }
+
+    void LiveChatOverlayController::ToggleLock()
+    {
+        bool nextLocked = !_settings->LiveChatOverlayLocked();
+        _settings->SetLiveChatOverlayLocked(nextLocked);
+        _settings->Save();
+        ApplyHandleState();
+        _viewController->SetOverlayControls(nextLocked, _settings->HasCustomLiveChatOverlayPose(), _gameplaySceneActive);
+        _viewController->ShowTransientStatus(nextLocked ? "Chat locked in place" : "Chat unlocked - drag anywhere to move");
+    }
+
+    void LiveChatOverlayController::ResetPose()
+    {
+        if (!_screen)
+        {
+            return;
+        }
+        auto pos = DefaultPosition();
+        auto rot = DefaultRotation();
+        _screen->set_ScreenPosition(pos);
+        _screen->set_ScreenRotation(rot);
+
+        _settings->ClearCustomLiveChatOverlayPose(pos, rot.get_eulerAngles());
+        _settings->Save();
+        _viewController->SetOverlayControls(_settings->LiveChatOverlayLocked(), false, _gameplaySceneActive);
+        _viewController->ShowTransientStatus("Chat position reset");
+    }
+
+    void LiveChatOverlayController::OnHandleGrabbed(BSML::FloatingScreen*, const BSML::FloatingScreenHandleEventArgs&)
+    {
+        if (_viewController)
+        {
+            _viewController->SetDragging(true);
+        }
+    }
+
+    void LiveChatOverlayController::OnHandleReleased(BSML::FloatingScreen*, const BSML::FloatingScreenHandleEventArgs&)
+    {
+        if (_viewController)
+        {
+            _viewController->SetDragging(false);
+        }
+        if (!_screen)
+        {
+            return;
+        }
+        auto pos = _screen->get_ScreenPosition();
+        auto rot = _screen->get_ScreenRotation().get_eulerAngles();
+        if (!IsValidVector(pos) || !IsValidVector(rot))
+        {
+            return;
+        }
+
+        _settings->SetCustomLiveChatOverlayPose(pos, rot);
+        _settings->Save();
+        _viewController->SetOverlayControls(_settings->LiveChatOverlayLocked(), true, _gameplaySceneActive);
+    }
+
+    void LiveChatOverlayController::RefreshSceneState()
+    {
+        bool gameplayActive = UnityEngine::SceneManagement::SceneManager::GetSceneByName("GameCore").get_isLoaded();
+        if (_gameplaySceneActive == gameplayActive)
+        {
+            return;
+        }
+        _gameplaySceneActive = gameplayActive;
+        _lastLiveGameplayActive = _competeGameplayState && _competeGameplayState->IsLiveGameplayActive();
+        if (_raycaster)
+        {
+            _raycaster->set_enabled(_visible && !_gameplaySceneActive);
+        }
+        ApplyHandleState();
+        _viewController->SetOverlayControls(_settings->LiveChatOverlayLocked(), _settings->HasCustomLiveChatOverlayPose(), _gameplaySceneActive);
+        ApplyVisibility();
     }
 
     void LiveChatOverlayController::OnChatMessagesChanged(const std::vector<Domain::LiveChatEntry>& messages)
     {
         StoreMessages(messages);
-        ApplyVisibility(true);
+        ApplyVisibility();
     }
 
     void LiveChatOverlayController::OnStatusChanged(const std::string& status)
     {
-        if (_pendingStatus.has_value() && *_pendingStatus == status)
+        if (_pendingStatus == status)
         {
             return;
         }
-
         _pendingStatus = status;
         _statusDirty = true;
         FlushViewStateIfVisible();
@@ -115,7 +286,7 @@ namespace ScoreSaber::Features::Live::Ludus::UI
     void LiveChatOverlayController::StoreMessages(const std::vector<Domain::LiveChatEntry>& messages)
     {
         _pendingMessages = messages;
-        _hasChatMessages = std::any_of(messages.begin(), messages.end(), [](const Domain::LiveChatEntry& entry) { return entry.IsChat(); });
+        _hasChatMessages = HasChatMessages(_pendingMessages);
         _messagesDirty = true;
         FlushViewStateIfVisible();
     }
@@ -127,7 +298,6 @@ namespace ScoreSaber::Features::Live::Ludus::UI
         {
             return;
         }
-
         _pendingViewerCount = nextViewerCount;
         _viewerCountDirty = true;
         FlushViewStateIfVisible();
@@ -135,151 +305,132 @@ namespace ScoreSaber::Features::Live::Ludus::UI
 
     void LiveChatOverlayController::FlushViewStateIfVisible()
     {
-        if (!_visible)
+        if (!_visible || (!_messagesDirty && !_statusDirty && !_viewerCountDirty))
         {
             return;
         }
-
-        if (_messagesDirty)
-        {
-            _messagesDirty = false;
-            _viewController->SetMessages(_pendingMessages);
-        }
-
-        if (_statusDirty)
-        {
-            _statusDirty = false;
-            _viewController->SetStatus(_pendingStatus.value_or(""));
-        }
-
-        if (_viewerCountDirty)
-        {
-            _viewerCountDirty = false;
-            _viewController->SetViewerCount(_pendingViewerCount);
-        }
+        _viewController->ApplyState(
+            _pendingMessages, _messagesDirty,
+            _pendingStatus, _statusDirty,
+            _pendingViewerCount, _viewerCountDirty);
+        _messagesDirty = false;
+        _statusDirty = false;
+        _viewerCountDirty = false;
     }
 
     void LiveChatOverlayController::ApplyOverlayScale(bool force)
     {
+        if (!_screen)
+        {
+            return;
+        }
         float nextScale = std::clamp(_settings->LiveChatOverlayScale(), 0.85f, 1.75f);
         if (!force && std::abs(_appliedOverlayScale - nextScale) < 0.001f)
         {
             return;
         }
-
         _appliedOverlayScale = nextScale;
-        if (_screen)
-        {
-            _screen->transform->localScale = Vector3::op_Multiply(_baseScale, nextScale);
-        }
+        _screen->get_transform()->set_localScale({_baseScale.x * nextScale, _baseScale.y * nextScale, _baseScale.z * nextScale});
     }
 
-    void LiveChatOverlayController::ApplyVisibility(bool animated)
+    void LiveChatOverlayController::ApplyVisibility(bool force)
     {
         bool shouldShow = ShouldShowOverlay();
-        if (_visible == shouldShow)
+        if (!_screen || !_canvas || (!force && _visible == shouldShow))
         {
-            if (_screen && _screen->gameObject->activeSelf != shouldShow)
-            {
-                _screen->gameObject->SetActive(shouldShow);
-            }
-
             return;
         }
 
         _visible = shouldShow;
-        if (!_screen)
+        if (_visible)
         {
+            _viewController->SetConnectionState(_ludusSession->IsConnectedToLudus());
+            _viewController->SetOverlayControls(_settings->LiveChatOverlayLocked(), _settings->HasCustomLiveChatOverlayPose(), _gameplaySceneActive);
+            FlushViewStateIfVisible();
+            _canvas->set_enabled(true);
+            if (_raycaster)
+            {
+                _raycaster->set_enabled(!_gameplaySceneActive);
+            }
+            ApplyHandleState();
+            _viewController->RestartStatusAutoClear();
             return;
         }
 
-        if (shouldShow)
+        _viewController->HideKeyboard();
+        _canvas->set_enabled(false);
+        if (_raycaster)
         {
-            _screen->gameObject->SetActive(true);
-            FlushViewStateIfVisible();
-            _screen->SetRootViewController(_viewController, animated ? HMUI::ViewController::AnimationType::In : HMUI::ViewController::AnimationType::None);
-            _viewController->ResumeStatusAutoClear();
-            INFO("Live chat overlay shown. connected={}", _ludusSession->IsConnectedToLudus());
+            _raycaster->set_enabled(false);
         }
-        else
-        {
-            _screen->SetRootViewController(nullptr, animated ? HMUI::ViewController::AnimationType::Out : HMUI::ViewController::AnimationType::None);
-            _screen->gameObject->SetActive(false);
-            INFO("Live chat overlay hidden.");
-        }
+        ApplyHandleState();
     }
 
-    bool LiveChatOverlayController::ShouldShowOverlay()
+    bool LiveChatOverlayController::ShouldShowOverlay() const
     {
         if (!_settings->LiveChatOverlayEnabled())
         {
             return false;
         }
-
-        if (_competeGameplayState->IsLiveGameplayActive())
+        if (_competeGameplayState && _competeGameplayState->IsLiveGameplayActive())
         {
             return false;
         }
-
-        bool gameplaySceneActive = IsGameplaySceneActive();
         if (_ludusSession->IsInTournamentRoom())
         {
-            return !gameplaySceneActive;
+            return !_gameplaySceneActive;
         }
-
-        if (!_hasChatMessages)
+        if (!_settings->LiveChatOverlayAlwaysShow() && !_hasChatMessages)
         {
             return false;
         }
-
-        return !gameplaySceneActive || _settings->LiveChatOverlayGameplayEnabled();
+        return !_gameplaySceneActive || _settings->LiveChatOverlayGameplayEnabled();
     }
 
-    bool LiveChatOverlayController::IsGameplaySceneActive()
+    std::pair<UnityEngine::Vector3, UnityEngine::Quaternion> LiveChatOverlayController::InitialPose() const
     {
-        int sceneCount = SceneManagement::SceneManager::get_sceneCount();
-        for (int i = 0; i < sceneCount; i++)
+        if (!_settings->HasCustomLiveChatOverlayPose())
         {
-            auto scene = SceneManagement::SceneManager::GetSceneAt(i);
-            if (scene.get_isLoaded() && scene.get_name() == "GameCore")
-            {
-                return true;
-            }
+            return {DefaultPosition(), DefaultRotation()};
         }
-
-        return SceneManagement::SceneManager::GetActiveScene().get_name() == "GameCore";
+        auto position = _settings->LiveChatOverlayPos();
+        auto rotation = _settings->LiveChatOverlayRot();
+        float sqrMag = position.x * position.x + position.y * position.y + position.z * position.z;
+        if (!IsValidVector(position) || !IsValidVector(rotation) || sqrMag > 144.0f)
+        {
+            return {DefaultPosition(), DefaultRotation()};
+        }
+        return {position, UnityEngine::Quaternion::Euler(rotation)};
     }
 
-    void LiveChatOverlayController::StyleFloatingScreen()
+    void LiveChatOverlayController::ApplyHandleState()
     {
-        auto screenImage = _screen->GetComponent<UnityEngine::UI::Image*>();
-        if (screenImage)
+        if (!_screen)
         {
-            screenImage->material = CreateNoGlowMaterial(Color::get_white());
-            screenImage->color = {0.0f, 0.0f, 0.0f, 0.5f};
-            screenImage->raycastTarget = false;
+            return;
         }
-
-        auto handle = _screen->handle;
-        if (handle)
+        bool canDrag = _visible && !_settings->LiveChatOverlayLocked() && !_gameplaySceneActive;
+        _screen->set_ShowHandle(canDrag);
+        if (canDrag)
         {
-            handle->transform->localScale = {8.0f, LiveChatFloatingViewController::ChatHeight, 0.0f};
-            handle->transform->localPosition = {-65.0f, 0.0f, 0.0f};
-            handle->transform->localRotation = Quaternion::get_identity();
-
-            auto handleRenderer = handle->GetComponent<Renderer*>();
-            if (handleRenderer)
-            {
-                handleRenderer->material = CreateNoGlowMaterial(Color::get_clear());
-            }
+            StyleFloatingScreenHandle();
         }
     }
 
-    Material* LiveChatOverlayController::CreateNoGlowMaterial(Color color)
+    void LiveChatOverlayController::StyleFloatingScreenHandle()
     {
-        auto noGlow = BSML::Helpers::GetUINoGlowMat();
-        auto material = noGlow ? UnityEngine::Object::Instantiate(noGlow) : Material::New_ctor(Shader::Find("UI/Default"));
-        material->color = color;
-        return material;
+        if (!_screen || !_screen->handle)
+        {
+            return;
+        }
+        auto handleTransform = _screen->handle->get_transform();
+        handleTransform->set_localScale({LiveChatFloatingViewController::ChatWidth + 4.0f, LiveChatFloatingViewController::ChatHeight + 4.0f, 2.0f});
+        handleTransform->set_localPosition({0.0f, 0.0f, 1.5f});
+        handleTransform->set_localRotation(UnityEngine::Quaternion::get_identity());
+
+        if (auto* renderer = _screen->handle->GetComponent<UnityEngine::Renderer*>())
+        {
+            renderer->set_enabled(false);
+        }
     }
 }

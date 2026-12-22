@@ -12,7 +12,9 @@ DECLARE_CLASS_CODEGEN(ScoreSaber::Features::Leaderboards, LeaderboardInteraction
 
   public:
     void SelectScope(GlobalNamespace::PlatformLeaderboardsModel::ScoresScope scope, bool filterAroundCountry);
+    void TogglePlayerPlays();
+    void TogglePlayerPlaysSort(Data::PlayerPlaysSortField field);
+    void SetPlayerPlaysFilter(Data::PlayerPlaysFilter filter);
     void PageUp();
     void PageDown();
-    bool CanPageUp() const;
 };

@@ -87,12 +87,6 @@ namespace ScoreSaber::Features::Live::Protocol
             uint64_t sequence,
             const std::string& connectionId);
 
-        std::vector<uint8_t> EncodeLeaveRoom(
-            const std::string& matchId,
-            int64_t clientTimeUnixMs,
-            uint64_t sequence,
-            const std::string& connectionId);
-
         std::vector<uint8_t> EncodePresence(
             V1::LudusPlayState playState,
             V1::LudusDownloadState downloadState,

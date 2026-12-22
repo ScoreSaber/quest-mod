@@ -1,4 +1,5 @@
 #pragma once
+#include <System/Object.hpp>
 
 #include "Features/Replays/Format/ReplayFile.hpp"
 #include "Utils/DelegateUtils.hpp"
@@ -35,4 +36,5 @@ DECLARE_CLASS_CODEGEN_INTERFACES(
     void FinishOpenPause();
 public:
     std::vector<Data::Private::PauseEvent> Export();
+    std::vector<Data::Private::PauseEvent> Snapshot() const;
 };

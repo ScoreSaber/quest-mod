@@ -5,11 +5,6 @@
 
 namespace ScoreSaber::Features::Live::Ludus::Packets
 {
-    std::vector<Domain::LiveChatEntry> LudusChatMessageBuffer::CurrentMessages() const
-    {
-        return _messages;
-    }
-
     std::vector<Domain::LiveChatEntry> LudusChatMessageBuffer::MessagesFor(const std::string& matchId) const
     {
         std::vector<Domain::LiveChatEntry> result;
@@ -36,8 +31,11 @@ namespace ScoreSaber::Features::Live::Ludus::Packets
             return false;
         }
 
-        Upsert(std::move(*entry));
-        SortAndTrim();
+        if (Upsert(std::move(*entry)))
+        {
+            std::sort(_messages.begin(), _messages.end(), [](const Domain::LiveChatEntry& left, const Domain::LiveChatEntry& right) { return CompareEntries(left, right) < 0; });
+        }
+        Trim();
         return true;
     }
 
@@ -57,7 +55,8 @@ namespace ScoreSaber::Features::Live::Ludus::Packets
             }
         }
 
-        SortAndTrim();
+        std::sort(_messages.begin(), _messages.end(), [](const Domain::LiveChatEntry& left, const Domain::LiveChatEntry& right) { return CompareEntries(left, right) < 0; });
+        Trim();
     }
 
     bool LudusChatMessageBuffer::Clear()
@@ -81,23 +80,25 @@ namespace ScoreSaber::Features::Live::Ludus::Packets
         return Domain::LiveChatEntry::FromProto(message);
     }
 
-    void LudusChatMessageBuffer::Upsert(Domain::LiveChatEntry entry)
+    bool LudusChatMessageBuffer::Upsert(Domain::LiveChatEntry entry)
     {
         auto key = entry.Key();
-        auto it = std::find_if(_messages.begin(), _messages.end(), [&key](const Domain::LiveChatEntry& item) { return item.Key() == key; });
-        if (it != _messages.end())
+        for (size_t i = _messages.size(); i-- > 0;)
         {
-            *it = std::move(entry);
+            if (_messages[i].Key() == key)
+            {
+                _messages[i] = std::move(entry);
+                return true;
+            }
         }
-        else
-        {
-            _messages.push_back(std::move(entry));
-        }
+
+        bool inOrder = _messages.empty() || CompareEntries(_messages.back(), entry) <= 0;
+        _messages.push_back(std::move(entry));
+        return !inOrder;
     }
 
-    void LudusChatMessageBuffer::SortAndTrim()
+    void LudusChatMessageBuffer::Trim()
     {
-        std::sort(_messages.begin(), _messages.end(), [](const Domain::LiveChatEntry& left, const Domain::LiveChatEntry& right) { return CompareEntries(left, right) < 0; });
         if (_messages.size() > MaxMessages)
         {
             _messages.erase(_messages.begin(), _messages.begin() + (_messages.size() - MaxMessages));

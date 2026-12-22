@@ -13,6 +13,9 @@ namespace ScoreSaber::Data
     struct LeaderboardMap
     {
         LeaderboardMap() = default;
+        LeaderboardMap(LeaderboardInfoMap info,
+                       std::vector<ScoreMap> scores,
+                       std::optional<ScoreMap> playerScore = std::nullopt);
         LeaderboardMap(const LeaderboardSnapshot& leaderboard,
                        GlobalNamespace::BeatmapLevel* beatmapLevel,
                        GlobalNamespace::BeatmapKey beatmapKey,
@@ -21,6 +24,6 @@ namespace ScoreSaber::Data
 
         LeaderboardInfoMap leaderboardInfo;
         std::vector<ScoreMap> scores;
-        std::optional<Score> playerScore;
+        std::optional<ScoreMap> playerScore;
     };
 }

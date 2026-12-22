@@ -1,4 +1,5 @@
 #pragma once
+#include <System/Object.hpp>
 
 #include "Features/Live/Cancellation.hpp"
 #include "Features/Live/Compete/Domain/CompeteSongSelection.hpp"

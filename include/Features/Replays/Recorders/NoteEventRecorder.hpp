@@ -1,4 +1,5 @@
 #pragma once
+#include <System/Object.hpp>
 
 #include "Features/Live/Replay/LiveReplayStreamingService.hpp"
 #include "Features/Replays/Format/ReplayFile.hpp"
@@ -32,7 +33,7 @@ DECLARE_CLASS_CODEGEN_INTERFACES(
     DECLARE_OVERRIDE_METHOD_MATCH(void, Dispose, &::System::IDisposable::Dispose);
     DECLARE_INSTANCE_METHOD(void, ScoreController_scoringForNoteStartedEvent, GlobalNamespace::ScoringElement* element);
     DECLARE_INSTANCE_METHOD(void, ScoreController_scoringForNoteFinishedEvent, GlobalNamespace::ScoringElement* element);
-    DECLARE_INSTANCE_METHOD(void, BadCutInfoCollector, GlobalNamespace::NoteController* noteController, ByRef<GlobalNamespace::NoteCutInfo> noteCutInfo);
+    DECLARE_INSTANCE_METHOD(void, BadCutInfoCollector, GlobalNamespace::NoteController* noteController, by_ref<GlobalNamespace::NoteCutInfo const> noteCutInfo);
     std::vector<Data::Private::NoteEvent> _noteKeyframes;
     std::map<GlobalNamespace::NoteData*, GlobalNamespace::NoteCutInfo> _collectedBadCutInfos;
     std::map<GlobalNamespace::GoodCutScoringElement*, float> _scoringStartInfo;

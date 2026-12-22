@@ -11,21 +11,21 @@
 #include "Utils/SafePtr.hpp"
 #include "logging.hpp"
 
-#include <GlobalNamespace/BeatmapCharacteristicSO.hpp>
 #include <GlobalNamespace/ColorScheme.hpp>
 #include <GlobalNamespace/ColorSchemesSettings.hpp>
 #include <GlobalNamespace/EnvironmentInfoSO.hpp>
 #include <GlobalNamespace/EnvironmentsListModel.hpp>
+#include <GlobalNamespace/GameMode.hpp>
+#include <GlobalNamespace/GameplayAdditionalInformation.hpp>
 #include <GlobalNamespace/GameplayModifiers.hpp>
 #include <GlobalNamespace/OverrideEnvironmentSettings.hpp>
 #include <GlobalNamespace/PlayerData.hpp>
 #include <GlobalNamespace/PlayerSpecificSettings.hpp>
-#include <GlobalNamespace/RecordingToolManager.hpp>
+#include <GlobalNamespace/PlaymodeOptions.hpp>
 #include <System/Action_2.hpp>
-#include <System/Nullable_1.hpp>
 #include <bsml/shared/Helpers/getters.hpp>
 #include <custom-types/shared/delegate.hpp>
-#include <metacore/shared/game.hpp>
+#include <metacore-bs/shared/game.hpp>
 
 using namespace GlobalNamespace;
 using namespace BSML;
@@ -42,7 +42,7 @@ namespace ScoreSaber::ReplaySystem
             return ReplayStateRegistry::Current.loadedReplayFile;
         }
 
-        void ReplayEndCallback(UnityW<StandardLevelScenesTransitionSetupDataSO> standardLevelSceneSetupData, LevelCompletionResults* levelCompletionResults)
+        void ReplayEndCallback(StandardLevelScenesTransitionSetupData* standardLevelSceneSetupData, LevelCompletionResults* levelCompletionResults)
         {
             (void)standardLevelSceneSetupData;
             (void)levelCompletionResults;
@@ -196,9 +196,9 @@ namespace ScoreSaber::ReplaySystem
         ColorScheme* replayColorScheme = useRecordedPlayerSettings ? ReplayColorScheme(playerData, *metadata) : nullptr;
         OverrideEnvironmentSettings* replayEnvironmentSettings = ReplayEnvironmentSettings(playerData, *metadata, useRecordedPlayerSettings);
 
-        auto replayEndDelegate = custom_types::MakeDelegate<System::Action_2<UnityW<StandardLevelScenesTransitionSetupDataSO>, LevelCompletionResults*>*>(
-            classof(System::Action_2<UnityW<StandardLevelScenesTransitionSetupDataSO>, LevelCompletionResults*>*),
-            std::function<void(UnityW<StandardLevelScenesTransitionSetupDataSO>, LevelCompletionResults*)>(ReplayEndCallback));
+        auto replayEndDelegate = custom_types::MakeDelegate<System::Action_2<StandardLevelScenesTransitionSetupData*, LevelCompletionResults*>*>(
+            i2c::class_of<System::Action_2<StandardLevelScenesTransitionSetupData*, LevelCompletionResults*>*>(),
+            std::function<void(StandardLevelScenesTransitionSetupData*, LevelCompletionResults*)>(ReplayEndCallback));
 
         if (auto scoreSubmissionService = Helpers::GetDiContainer()->TryResolve<Features::ScoreSubmission::Services::ScoreSubmissionService*>())
         {
@@ -207,26 +207,31 @@ namespace ScoreSaber::ReplaySystem
         MetaCore::Game::DisableScoreSubmissionOnce(MOD_ID);
         MetaCore::Game::DisableScoreSubmissionOnce("Replay"); // keep BL from submitting during replay
 
-        System::Nullable_1<RecordingToolManager_SetupData> recordingToolData;
-        _menuTransitionsHelper->StartStandardLevel("Replay",
-                                                   byref(beatmapKey),
+        auto additionalInfo = GameplayAdditionalInformation::New_ctor(
+            StringW("Exit Replay"),
+            false,
+            false,
+            PlaymodeOptions::Default,
+            nullptr,
+            false,
+            StringW(""),
+            false);
+        _menuTransitionsHelper->StartStandardLevel(GameMode::Development,
+                                                   by_ref(beatmapKey).as_const(),
                                                    beatmapLevel,
                                                    replayEnvironmentSettings,
                                                    replayColorScheme ? replayColorScheme : playerData->colorSchemesSettings->GetOverrideColorScheme(),
                                                    replayColorScheme ? (bool)replayColorScheme->overrideLights : (bool)playerData->colorSchemesSettings->ShouldOverrideLightshowColors(),
-                                                   beatmapLevel->GetColorScheme(beatmapKey.beatmapCharacteristic, beatmapKey.difficulty),
-                                                   ScoreSaber::Core::Gameplay::ScoreSaberGameplayModifiers::FromCodes(loadedReplay->metadata->Modifiers, true).gameplayModifiers,
+                                                   ScoreSaber::Core::Gameplay::ScoreSaberGameplayModifiers::FromCodes(loadedReplay->metadata->Modifiers, false).gameplayModifiers,
                                                    playerSettings,
                                                    nullptr,
                                                    _environmentsListModel,
-                                                   "Exit Replay",
-                                                   false,
-                                                   false,
+                                                   additionalInfo,
                                                    nullptr,
                                                    nullptr,
                                                    replayEndDelegate,
                                                    nullptr,
-                                                   recordingToolData);
+                                                   nullptr);
     }
 
     void ReplayLoader::Load(const std::vector<char>& replayData, BeatmapLevel* beatmapLevel, BeatmapKey beatmapKey, std::string modifiers, std::u16string playerName)
@@ -249,21 +254,47 @@ namespace ScoreSaber::ReplaySystem
         });
     }
 
+    void ReplayLoader::Load(std::shared_ptr<ScoreSaber::Data::Private::ReplayFile> replayFile, BeatmapLevel* beatmapLevel, BeatmapKey beatmapKey, std::string modifiers, std::u16string playerName)
+    {
+        if (!replayFile)
+        {
+            ERROR("Replay could not be loaded");
+            return;
+        }
+
+        ReplayStateRegistry::Current.BeginReplay(beatmapLevel, beatmapKey, std::move(modifiers), std::move(playerName));
+        ReplayStateRegistry::Current.LoadReplay(std::move(replayFile));
+
+        SafePtr<ReplayLoader> self(this);
+        SafePtr<BeatmapLevel> beatmapLevelSafe(beatmapLevel);
+        ScoreSaber::Utils::Async::Main([self, beatmapLevelSafe, beatmapKey]() {
+            self->StartReplay(beatmapLevelSafe.ptr(), beatmapKey);
+        });
+    }
+
     void ReplayLoader::GetReplayData(BeatmapLevel* beatmapLevel,
                                      BeatmapKey beatmapKey,
                                      int leaderboardId,
                                      std::string replayFileName,
                                      ScoreSaber::Data::Score& score,
-                                     const std::function<void(ReplayLoadResult)>& finished)
+                                     const std::function<void(ReplayLoadResult)>& finished,
+                                     std::shared_ptr<Features::LocalPlays::Domain::LocalPlayRecord> localRecord,
+                                     std::optional<Data::LeaderboardDetails> leaderboard)
     {
         (void)leaderboardId;
         ReplayStateRegistry::Current.BeginReplay(beatmapLevel, beatmapKey, score.modifiers, score.leaderboardPlayerInfo.name.value_or(u"unknown"));
 
         SafePtr<ReplayLoader> self(this);
         SafePtr<BeatmapLevel> beatmapLevelSafe(beatmapLevel);
-        ScoreSaber::Utils::Async::Run([self, beatmapLevelSafe, beatmapKey, replayFileName = std::move(replayFileName), score, finished]() {
+        ScoreSaber::Utils::Async::Run([self, beatmapLevelSafe, beatmapKey, replayFileName = std::move(replayFileName), score, finished, localRecord = std::move(localRecord), leaderboard = std::move(leaderboard)]() {
             INFO("Starting replay download");
-            auto replayData = self->_replayQueryService->GetReplayData(beatmapLevelSafe.ptr(), beatmapKey, score, replayFileName);
+            auto replayData = self->_replayQueryService->GetReplayData(
+                beatmapLevelSafe.ptr(),
+                beatmapKey,
+                score,
+                replayFileName,
+                localRecord,
+                leaderboard ? &*leaderboard : nullptr);
             if (!replayData.has_value())
             {
                 finished(ReplayLoadResult::Missing);

@@ -2,7 +2,7 @@
 
 #include "logging.hpp"
 
-#include <beatsaber-hook/shared/config/rapidjson-utils.hpp>
+#include <beatsaber-hook/shared/rapidjson.hpp>
 
 #include <algorithm>
 

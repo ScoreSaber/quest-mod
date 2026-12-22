@@ -5,6 +5,7 @@
 #include <GlobalNamespace/PlayerData.hpp>
 #include <GlobalNamespace/PlayerSpecificSettings.hpp>
 #include <System/Action_1.hpp>
+#include <System/Collections/Generic/List_1.hpp>
 #include <UnityEngine/Behaviour.hpp>
 #include <UnityEngine/Component.hpp>
 #include <UnityEngine/GameObject.hpp>
@@ -18,7 +19,7 @@
 #include <HMUI/ImageView.hpp>
 #include "logging.hpp"
 #include <algorithm>
-#include <metacore/shared/internals.hpp>
+#include <metacore-bs/shared/internals.hpp>
 
 using namespace UnityEngine;
 using namespace ScoreSaber::Data::Private;

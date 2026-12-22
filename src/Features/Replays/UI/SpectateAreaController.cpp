@@ -1,3 +1,4 @@
+#include "Utils/SafePtr.hpp"
 #include "Features/Replays/UI/SpectateAreaController.hpp"
 
 #include "Data/Private/Settings.hpp"
@@ -34,7 +35,7 @@ namespace ScoreSaber::ReplaySystem::UI
     {
         INVOKE_CTOR();
         NoteData::GameplayType normal = NoteData::GameplayType::Normal;
-        _gameNoteControllerPool = diContainer->ResolveId<GameNoteController::Pool*>(static_cast<System::Object*>(il2cpp_functions::value_box(classof(NoteData::GameplayType), &normal)));
+        _gameNoteControllerPool = diContainer->ResolveId<GameNoteController::Pool*>(static_cast<System::Object*>(i2c::functions::value_box(i2c::class_of<NoteData::GameplayType>(), &normal)));
         _timeTweeningManager = timeTweeningManager;
     }
 
@@ -69,7 +70,7 @@ namespace ScoreSaber::ReplaySystem::UI
             // iteral visuals materialPropertyBlockControllers
 
             auto blocks = visuals->_materialPropertyBlockControllers;
-            for (int i = 0; i < blocks->get_Length(); i++)
+            for (int i = 0; i < blocks->max_length; i++)
             {
                 auto block = blocks->_values[i];
                 block->materialPropertyBlock->SetColor(_colorID, color);
@@ -80,9 +81,12 @@ namespace ScoreSaber::ReplaySystem::UI
 
         if (_despawned) {
             _activeNote->gameObject->SetActive(true);
-            auto updateNoteScaleDelegate = custom_types::MakeDelegate<System::Action_1<Vector3>*>(classof(System::Action_1<Vector3>*), (std::function<void(Vector3)>)[&](Vector3 scale) { UpdateNoteScale(scale); });
+            SafePtr<SpectateAreaController> self(this);
+            auto updateNoteScaleDelegate = custom_types::MakeDelegate<System::Action_1<Vector3>*>(i2c::class_of<System::Action_1<Vector3>*>(), std::function<void(Vector3)>([self](Vector3 scale) {
+                if (self) self->UpdateNoteScale(scale);
+            }));
             _statusTween = Tweening::Vector3Tween::New_ctor(Vector3::get_zero(), Vector3::get_one(), updateNoteScaleDelegate, 0.5f, EaseType::OutElastic, 0);
-            _timeTweeningManager->AddTween(_statusTween, _activeNote, false);
+            _timeTweeningManager->AddTween(_statusTween, _activeNote);
             _despawned = false;
         }
 
@@ -91,11 +95,12 @@ namespace ScoreSaber::ReplaySystem::UI
             _movementTween = nullptr;
         }
         _activeNote->gameObject->SetActive(true);
-        auto movementTweenDelegate = custom_types::MakeDelegate<System::Action_1<Vector3>*>(classof(System::Action_1<Vector3>*), (std::function<void(Vector3)>)[&](Vector3 val) {
-            _activeNote->transform->localPosition = val;
-        });
+        SafePtr<SpectateAreaController> selfMove(this);
+        auto movementTweenDelegate = custom_types::MakeDelegate<System::Action_1<Vector3>*>(i2c::class_of<System::Action_1<Vector3>*>(), std::function<void(Vector3)>([selfMove](Vector3 val) {
+            if (selfMove && selfMove->_activeNote) selfMove->_activeNote->transform->localPosition = val;
+        }));
         _movementTween = Tweening::Vector3Tween::New_ctor(_activeNote->transform->localPosition, *pose, movementTweenDelegate, 0.75f, EaseType::OutQuart, 0);
-        _timeTweeningManager->AddTween(_movementTween, _activeNote, false);
+        _timeTweeningManager->AddTween(_movementTween, _activeNote);
     }
 
     void SpectateAreaController::JumpToCallback(StringW poseID)
@@ -125,10 +130,15 @@ namespace ScoreSaber::ReplaySystem::UI
             _movementTween->Kill();
             _movementTween = nullptr;
         }
-        auto updateNoteScaleDelegate = custom_types::MakeDelegate<System::Action_1<Vector3>*>(classof(System::Action_1<Vector3>*), (std::function<void(Vector3)>)[&](Vector3 scale) { UpdateNoteScale(scale); });
+        SafePtr<SpectateAreaController> self(this);
+        auto updateNoteScaleDelegate = custom_types::MakeDelegate<System::Action_1<Vector3>*>(i2c::class_of<System::Action_1<Vector3>*>(), std::function<void(Vector3)>([self](Vector3 scale) {
+            if (self) self->UpdateNoteScale(scale);
+        }));
         _statusTween = Tweening::Vector3Tween::New_ctor(Vector3::get_one(), Vector3::get_zero(), updateNoteScaleDelegate, 0.5f, EaseType::OutQuart, 0);
-        _statusTween->onCompleted = custom_types::MakeDelegate<System::Action*>(classof(System::Action*), (std::function<void()>)[&]() { DespawnActiveNote(); });
-        _timeTweeningManager->AddTween(_statusTween, _activeNote, false);
+        _statusTween->onCompleted = custom_types::MakeDelegate<System::Action*>(i2c::class_of<System::Action*>(), std::function<void()>([self]() {
+            if (self) self->DespawnActiveNote();
+        }));
+        _timeTweeningManager->AddTween(_statusTween, _activeNote);
     }
 
     void SpectateAreaController::Tick()

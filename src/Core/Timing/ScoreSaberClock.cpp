@@ -29,6 +29,7 @@ namespace ScoreSaber::Core::Timing
             std::condition_variable cv;
             std::atomic<bool> stop = false;
             bool hasNetworkTime = false;
+            bool isNtp = false;
             int64_t anchorUnixMs = 0;
             std::chrono::steady_clock::time_point anchorSteady;
             std::chrono::steady_clock::time_point lastSyncSteady;
@@ -44,6 +45,7 @@ namespace ScoreSaber::Core::Timing
         constexpr int64_t NtpUnixEpochOffsetSeconds = 2208988800LL;
         constexpr int64_t LudusServerTimeAccuracyMs = 1000;
         constexpr auto RefreshInterval = std::chrono::minutes(10);
+        constexpr auto StaleNtpThreshold = RefreshInterval * 3;
         constexpr auto RetryInterval = std::chrono::seconds(30);
         constexpr const char* NtpServers[] = {
             "time.cloudflare.com",
@@ -59,6 +61,7 @@ namespace ScoreSaber::Core::Timing
             int64_t accuracyMs;
             int64_t offsetMs;
             std::string source;
+            bool isNtp;
         };
 
         int64_t LocalUnixTimeMilliseconds()
@@ -104,7 +107,19 @@ namespace ScoreSaber::Core::Timing
             bytes[offset + 7] = uint8_t(fraction);
         }
 
-        bool IsValidNtpResponse(const uint8_t* response, ssize_t length)
+        bool HasNonZeroTimestamp(const uint8_t* bytes, size_t offset)
+        {
+            for (size_t i = 0; i < 8; ++i)
+            {
+                if (bytes[offset + i] != 0)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        bool IsValidNtpResponse(const uint8_t* response, ssize_t length, const uint8_t* request)
         {
             if (!response || length < ssize_t(NtpPacketSize))
             {
@@ -114,7 +129,17 @@ namespace ScoreSaber::Core::Timing
             int leapIndicator = (response[0] >> 6) & 0x3;
             int mode = response[0] & 0x7;
             int stratum = response[1];
-            return leapIndicator != 3 && (mode == 4 || mode == 5) && stratum > 0;
+            if (leapIndicator == 3 || (mode != 4 && mode != 5) || stratum == 0)
+            {
+                return false;
+            }
+
+            if (std::memcmp(response + 24, request + 40, 8) != 0)
+            {
+                return false;
+            }
+
+            return HasNonZeroTimestamp(response, 32) && HasNonZeroTimestamp(response, 40);
         }
 
         std::optional<ClockSample> QueryNtpAddress(const char* server, const addrinfo* address)
@@ -154,7 +179,7 @@ namespace ScoreSaber::Core::Timing
             auto t4Steady = std::chrono::steady_clock::now();
             close(fd);
 
-            if (!IsValidNtpResponse(response, received))
+            if (!IsValidNtpResponse(response, received, request))
             {
                 return std::nullopt;
             }
@@ -168,7 +193,7 @@ namespace ScoreSaber::Core::Timing
             }
 
             int64_t offsetMs = ((t2UnixMs - t1UnixMs) + (t3UnixMs - t4UnixMs)) / 2;
-            return ClockSample {t4UnixMs + offsetMs, t4Steady, roundTripMs, offsetMs, std::string("NTP ") + server};
+            return ClockSample {t4UnixMs + offsetMs, t4Steady, roundTripMs, offsetMs, std::string("NTP ") + server, true};
         }
 
         std::optional<ClockSample> QueryNtpServer(const char* server, Detail::ClockState& state)
@@ -200,16 +225,32 @@ namespace ScoreSaber::Core::Timing
             return sample;
         }
 
+        bool ShouldReplaceAnchor(const Detail::ClockState& state, const ClockSample& candidate, int64_t accuracyMs)
+        {
+            if (!state.hasNetworkTime || candidate.isNtp)
+            {
+                return true;
+            }
+
+            int64_t elapsedMs = ElapsedMilliseconds(state.anchorSteady, candidate.steadyTime);
+            if (state.isNtp)
+            {
+                return elapsedMs > std::chrono::duration_cast<std::chrono::milliseconds>(StaleNtpThreshold).count();
+            }
+
+            return accuracyMs < state.accuracyMs || elapsedMs >= std::chrono::duration_cast<std::chrono::milliseconds>(RefreshInterval).count();
+        }
+
         void ApplySample(Detail::ClockState& state, const ClockSample& sample, bool logSync)
         {
             int64_t accuracyMs = std::max<int64_t>(0, sample.accuracyMs);
             bool applied = false;
             {
                 std::lock_guard lock(state.mutex);
-                int64_t ageMs = state.hasNetworkTime ? ElapsedMilliseconds(state.lastSyncSteady, sample.steadyTime) : std::numeric_limits<int64_t>::max();
-                if (!state.hasNetworkTime || accuracyMs < state.accuracyMs || ageMs >= std::chrono::duration_cast<std::chrono::milliseconds>(RefreshInterval).count())
+                if (ShouldReplaceAnchor(state, sample, accuracyMs))
                 {
                     state.hasNetworkTime = true;
+                    state.isNtp = sample.isNtp;
                     state.anchorUnixMs = sample.unixMs;
                     state.anchorSteady = sample.steadyTime;
                     state.lastSyncSteady = sample.steadyTime;
@@ -347,7 +388,7 @@ namespace ScoreSaber::Core::Timing
         }
 
         int64_t localUnixMs = LocalUnixTimeMilliseconds();
-        ClockSample sample {serverTimeUnixMs, std::chrono::steady_clock::now(), LudusServerTimeAccuracyMs, serverTimeUnixMs - localUnixMs, "Ludus server"};
+        ClockSample sample {serverTimeUnixMs, std::chrono::steady_clock::now(), LudusServerTimeAccuracyMs, serverTimeUnixMs - localUnixMs, "Ludus server", false};
         ApplySample(*_state, sample, false);
     }
 }

@@ -46,8 +46,12 @@ namespace ScoreSaber::Features::Live::Compete::UI::Components
         _contentTransform = contentTransform;
     }
 
-    void CompeteSongPreview::SetSong(const std::shared_ptr<Domain::CompeteSongSelection>& song)
+    bool CompeteSongPreview::SetSong(const std::shared_ptr<Domain::CompeteSongSelection>& song)
     {
+        if (_song == song)
+        {
+            return false;
+        }
         _song = song;
         if (!song)
         {
@@ -64,7 +68,7 @@ namespace ScoreSaber::Features::Live::Compete::UI::Components
             njs = "--";
             jumpDistance = "--";
             stars = "--";
-            return;
+            return true;
         }
 
         isEmpty = false;
@@ -80,6 +84,7 @@ namespace ScoreSaber::Features::Live::Compete::UI::Components
         njs = song->njs;
         jumpDistance = song->jumpDistance;
         stars = song->stars;
+        return true;
     }
 
     void CompeteSongPreview::RefreshVisuals()
@@ -132,7 +137,7 @@ namespace ScoreSaber::Features::Live::Compete::UI::Components
             co_return;
         }
 
-        UnityEngine::Sprite* cover = task->get_Result().unsafePtr();
+        UnityEngine::Sprite* cover = task->get_Result().unsafe_ptr();
         _coverImage->sprite = cover;
         if (cover)
         {

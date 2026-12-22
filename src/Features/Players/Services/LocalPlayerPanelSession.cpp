@@ -1,6 +1,6 @@
 #include "Features/Players/Services/LocalPlayerPanelSession.hpp"
 
-#include "Core/Presentation/PlayerPresentation.hpp"
+#include "Core/Api/ScoreSaberApiClient.hpp"
 #include "Utils/AsyncUtils.hpp"
 #include "Utils/SafePtr.hpp"
 #include "logging.hpp"
@@ -11,12 +11,36 @@ DEFINE_TYPE(ScoreSaber::Features::Players::Services, LocalPlayerPanelSession);
 
 namespace ScoreSaber::Features::Players::Services
 {
-    void LocalPlayerPanelSession::ctor(GameSessionService* gameSessionService, PlayerProfileService* playerProfileService)
+    void LocalPlayerPanelSession::ctor(GameSessionService* gameSessionService, Realms::RealmSelection* realms)
     {
         INVOKE_CTOR();
         _gameSessionService = gameSessionService;
-        _playerProfileService = playerProfileService;
+        _realms = realms;
         _currentState = ScoreSaber::Data::LocalPlayerPanelState::Initial();
+        if (_realms)
+        {
+            SafePtr<LocalPlayerPanelSession> self(this);
+            _realmChangedToken = _realms->Changed.Add([self]() {
+                if (self)
+                {
+                    self->Refresh(nullptr, true);
+                }
+            });
+        }
+    }
+
+    void LocalPlayerPanelSession::Dispose()
+    {
+        {
+            std::lock_guard lock(_mutex);
+            ++_refreshGen;
+            _stateChanged = nullptr;
+        }
+        if (_realms && _realmChangedToken != 0)
+        {
+            _realms->Changed.Remove(_realmChangedToken);
+            _realmChangedToken = 0;
+        }
     }
 
     ScoreSaber::Data::LocalPlayerPanelState LocalPlayerPanelSession::Load()
@@ -27,20 +51,40 @@ namespace ScoreSaber::Features::Players::Services
             return ScoreSaber::Data::LocalPlayerPanelState::Unavailable();
         }
 
-        std::optional<ScoreSaber::Data::Player> player = _playerProfileService->GetPlayerInfo(session->playerId, false);
-        if (!player.has_value())
+        try
         {
-            return ScoreSaber::Data::LocalPlayerPanelState::Message("Welcome to ScoreSaber! Set a score to create a profile");
+            Core::Api::ScoreSaberApiClient apiClient;
+            Data::Player player = apiClient.GetPlayerProfile(session->playerId, true);
+            return ScoreSaber::Data::LocalPlayerPanelState::WithPlayer(std::move(player));
         }
-
-        return ScoreSaber::Data::LocalPlayerPanelState::WithPlayer(std::move(player.value()),
-                                                                    ScoreSaber::Core::Presentation::PlayerPresentation::UsesWilliumsPanel(session->playerId),
-                                                                    ScoreSaber::Core::Presentation::PlayerPresentation::UsesDenyahPanel(session->playerId));
+        catch (const Core::Api::Generated::ApiException& ex)
+        {
+            if (ex.statusCode == 404)
+            {
+                return ScoreSaber::Data::LocalPlayerPanelState::Message("Welcome to ScoreSaber! Set a score to create a profile");
+            }
+            ERROR("Failed to load local player profile: {:s}", ex.what());
+            throw;
+        }
     }
 
-    void LocalPlayerPanelSession::Refresh(std::function<void(ScoreSaber::Data::LocalPlayerPanelState)> finished)
+    void LocalPlayerPanelSession::Refresh(std::function<void(ScoreSaber::Data::LocalPlayerPanelState)> finished, bool clearPlayer)
     {
-        Publish(ScoreSaber::Data::LocalPlayerPanelState::Loading(_currentState));
+        uint64_t gen = 0;
+        ScoreSaber::Data::LocalPlayerPanelState loadingState;
+        {
+            std::lock_guard lock(_mutex);
+            gen = ++_refreshGen;
+            if (clearPlayer || !_currentState.player.has_value())
+            {
+                loadingState = ScoreSaber::Data::LocalPlayerPanelState::Loading(ScoreSaber::Data::LocalPlayerPanelState::Initial());
+            }
+            else
+            {
+                loadingState = ScoreSaber::Data::LocalPlayerPanelState::Loading(_currentState);
+            }
+        }
+        Publish(std::move(loadingState));
 
         SafePtr<LocalPlayerPanelSession> self(this);
         ScoreSaber::Utils::Async::RunThenMain(
@@ -55,7 +99,18 @@ namespace ScoreSaber::Features::Players::Services
                     return ScoreSaber::Data::LocalPlayerPanelState::PromptError(ScoreSaber::Data::LocalPlayerPanelState::Initial(), "Failed to update local player ranking", 1.5f);
                 }
             },
-            [self, finished = std::move(finished)](ScoreSaber::Data::LocalPlayerPanelState state) {
+            [self, gen, finished = std::move(finished)](ScoreSaber::Data::LocalPlayerPanelState state) {
+                if (!self)
+                {
+                    return;
+                }
+                {
+                    std::lock_guard lock(self->_mutex);
+                    if (self->_refreshGen != gen)
+                    {
+                        return;
+                    }
+                }
                 self->Publish(state);
                 if (finished)
                 {
@@ -66,25 +121,42 @@ namespace ScoreSaber::Features::Players::Services
 
     void LocalPlayerPanelSession::ApplyCurrentSettings()
     {
-        Publish(_currentState);
+        Publish(CurrentState());
+    }
+
+    void LocalPlayerPanelSession::Clear()
+    {
+        {
+            std::lock_guard lock(_mutex);
+            ++_refreshGen;
+        }
+        Publish(ScoreSaber::Data::LocalPlayerPanelState::Unavailable());
     }
 
     ScoreSaber::Data::LocalPlayerPanelState LocalPlayerPanelSession::CurrentState() const
     {
+        std::lock_guard lock(_mutex);
         return _currentState;
     }
 
     void LocalPlayerPanelSession::SetStateChangedCallback(StateChangedCallback callback)
     {
+        std::lock_guard lock(_mutex);
         _stateChanged = std::move(callback);
     }
 
     void LocalPlayerPanelSession::Publish(ScoreSaber::Data::LocalPlayerPanelState state)
     {
-        _currentState = state;
-        if (_stateChanged)
+        StateChangedCallback callback;
         {
-            _stateChanged(_currentState);
+            std::lock_guard lock(_mutex);
+            _currentState = std::move(state);
+            state = _currentState;
+            callback = _stateChanged;
+        }
+        if (callback)
+        {
+            callback(state);
         }
     }
 }

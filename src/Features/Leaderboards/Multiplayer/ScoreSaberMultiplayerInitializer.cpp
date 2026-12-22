@@ -4,6 +4,8 @@
 #include <custom-types/shared/delegate.hpp>
 #include <functional>
 
+using namespace GlobalNamespace;
+
 DEFINE_TYPE(ScoreSaber::UI::Multiplayer, ScoreSaberMultiplayerInitializer);
 
 namespace ScoreSaber::UI::Multiplayer

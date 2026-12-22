@@ -14,18 +14,30 @@ namespace ScoreSaber::Data
     {
     }
 
+    LeaderboardMap::LeaderboardMap(LeaderboardInfoMap info,
+                                   std::vector<ScoreMap> scores,
+                                   std::optional<ScoreMap> playerScore)
+        : leaderboardInfo(std::move(info)),
+          scores(std::move(scores)),
+          playerScore(std::move(playerScore))
+    {
+    }
+
     LeaderboardMap::LeaderboardMap(const LeaderboardSnapshot& leaderboard,
                                    GlobalNamespace::BeatmapLevel* beatmapLevel,
                                    GlobalNamespace::BeatmapKey beatmapKey,
                                    int maxScore,
                                    ScoreSaber::ReplaySystem::ReplayStorageService* replayStorageService)
-        : leaderboardInfo(leaderboard.leaderboard, beatmapLevel, beatmapKey),
-          playerScore(leaderboard.playerScore)
+        : leaderboardInfo(leaderboard.leaderboard, beatmapLevel, beatmapKey)
     {
         scores.reserve(leaderboard.scores.items.size());
         for (auto const& score : leaderboard.scores.items)
         {
             scores.emplace_back(score, leaderboardInfo, maxScore, replayStorageService);
+        }
+        if (leaderboard.playerScore.has_value())
+        {
+            playerScore.emplace(*leaderboard.playerScore, leaderboardInfo, maxScore, replayStorageService);
         }
     }
 }

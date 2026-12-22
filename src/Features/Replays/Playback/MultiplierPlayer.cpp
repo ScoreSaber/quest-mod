@@ -3,7 +3,7 @@
 #include <System/Action_2.hpp>
 #include "logging.hpp"
 #include <algorithm>
-#include <metacore/shared/internals.hpp>
+#include <metacore-bs/shared/internals.hpp>
 
 using namespace UnityEngine;
 using namespace ScoreSaber::Data::Private;

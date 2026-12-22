@@ -20,12 +20,10 @@ namespace ScoreSaber::Data
         return state;
     }
 
-    LocalPlayerPanelState LocalPlayerPanelState::WithPlayer(Player player, bool usesWilliumsPanel, bool usesDenyahPanel)
+    LocalPlayerPanelState LocalPlayerPanelState::WithPlayer(Player player)
     {
         LocalPlayerPanelState state;
         state.hasPlayerProfile = true;
-        state.usesWilliumsPanel = usesWilliumsPanel;
-        state.usesDenyahPanel = usesDenyahPanel;
         state.player = std::move(player);
         return state;
     }

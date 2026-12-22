@@ -64,11 +64,14 @@ namespace ScoreSaber::Features::Live::Compete::UI::ViewControllers::Room::Center
         _roomTitle = room.DisplayName();
         _songStatus = room.songStatus;
         _readyText = room.localPlayerReady ? "Not Ready" : "Ready";
-        _songPreview.SetSong(room.song);
+        bool songChanged = _songPreview.SetSong(room.song);
         ApplyRoomTexts();
         ApplySongTexts();
         ApplyVisibility();
-        _songPreview.RefreshVisuals();
+        if (songChanged)
+        {
+            _songPreview.RefreshVisuals();
+        }
     }
 
     void CompeteRoomViewController::ShowPrompt(const Domain::CompeteOrganizerPrompt& prompt)
@@ -165,8 +168,8 @@ namespace ScoreSaber::Features::Live::Compete::UI::ViewControllers::Room::Center
     void CompeteRoomViewController::BindSongPreview()
     {
         auto contentTransform = songContentObject ? songContentObject->GetComponent<UnityEngine::RectTransform*>() : nullptr;
-        _songPreview.Bind(this, songCover.unsafePtr(), songTextColumn.unsafePtr(), songNameText.unsafePtr(), songDetailText.unsafePtr(),
-                          songDifficultyText.unsafePtr(), contentTransform);
+        _songPreview.Bind(this, songCover.unsafe_ptr(), songTextColumn.unsafe_ptr(), songNameText.unsafe_ptr(), songDetailText.unsafe_ptr(),
+                          songDifficultyText.unsafe_ptr(), contentTransform);
     }
 
     void CompeteRoomViewController::ApplyRoomTexts()

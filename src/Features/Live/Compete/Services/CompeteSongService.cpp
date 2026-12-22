@@ -1,26 +1,20 @@
 #include "Features/Live/Compete/Services/CompeteSongService.hpp"
 
-#include "Utils/AsyncUtils.hpp"
+#include "Features/Leaderboards/Domain/ScoreSaberBeatmapKey.hpp"
 #include "logging.hpp"
 
 #include <GlobalNamespace/BeatmapBasicData.hpp>
-#include <GlobalNamespace/BeatmapCharacteristicSO.hpp>
 #include <GlobalNamespace/BeatmapDifficulty.hpp>
 #include <GlobalNamespace/BeatmapDifficultyMethods.hpp>
 #include <System/Collections/Generic/Dictionary_2.hpp>
-#include <System/ValueTuple_2.hpp>
+#include <System/ValueTuple_3.hpp>
 #include <songcore/shared/SongCore.hpp>
 
 #include <algorithm>
 #include <cctype>
-#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <fmt/format.h>
-#include <future>
-#include <map>
-#include <mutex>
-#include <thread>
 #include <vector>
 
 DEFINE_TYPE(ScoreSaber::Features::Live::Compete::Services, CompeteSongService);
@@ -33,18 +27,6 @@ namespace ScoreSaber::Features::Live::Compete::Services
 
     namespace
     {
-        constexpr int SongRefreshTimeoutMs = 30000;
-
-        // concurrent ResolveOrDownload calls for the same hash share one download+refresh,
-        // mirroring the pc static _mapDownloadsByHash task map
-        struct SharedDownload
-        {
-            std::promise<void> promise;
-            std::shared_future<void> future;
-        };
-        std::mutex mapDownloadsLock;
-        std::map<std::string, std::shared_ptr<SharedDownload>> mapDownloadsByHash;
-
         bool IsBlank(const std::string& value)
         {
             return std::all_of(value.begin(), value.end(), [](unsigned char c) { return std::isspace(c); });
@@ -99,7 +81,10 @@ namespace ScoreSaber::Features::Live::Compete::Services
 
         std::string SongHash(const LiveSongCommand* song)
         {
-            return BeatSaverService::NormalizeHash(song ? song->Hash : "");
+            std::string trimmed = song ? song->Hash : "";
+            while (!trimmed.empty() && std::isspace(static_cast<unsigned char>(trimmed.front()))) trimmed.erase(trimmed.begin());
+            while (!trimmed.empty() && std::isspace(static_cast<unsigned char>(trimmed.back()))) trimmed.pop_back();
+            return trimmed;
         }
 
         // beatsaver metadata can carry stray newlines (a leading "\n" renders as
@@ -432,7 +417,7 @@ namespace ScoreSaber::Features::Live::Compete::Services
         std::vector<GlobalNamespace::BeatmapKey> CollectBeatmapKeys(GlobalNamespace::BeatmapLevel* level)
         {
             std::vector<GlobalNamespace::BeatmapKey> keys;
-            auto source = level->__cordl_internal_get__beatmapBasicDatas();
+            auto source = level->__cordl_internal_get__gameplayTypeBeatmapBasicDatas();
             if (!source)
             {
                 return keys;
@@ -448,9 +433,9 @@ namespace ScoreSaber::Features::Live::Compete::Services
             for (int i = 0; i < count; i++)
             {
                 auto entry = entries[i];
-                if (entry.hashCode >= 0 && entry.key.Item1 && entry.value)
+                if (entry.hashCode >= 0 && entry.value)
                 {
-                    keys.emplace_back(entry.key.Item1, entry.key.Item2, level->levelID);
+                    keys.emplace_back(entry.key.Item2, entry.key.Item3, level->levelID, entry.key.Item1);
                 }
             }
             return keys;
@@ -459,7 +444,7 @@ namespace ScoreSaber::Features::Live::Compete::Services
         std::optional<GlobalNamespace::BeatmapKey> FindBeatmapKey(GlobalNamespace::BeatmapLevel* level, const LiveSongCommand* song)
         {
             GlobalNamespace::BeatmapDifficulty difficulty = GlobalNamespace::BeatmapDifficulty::Easy;
-            bool hasDifficulty = TryParseBeatmapDifficulty(BeatSaverService::NormalizeDifficulty(song ? song->Difficulty : ""), difficulty);
+            bool hasDifficulty = TryParseBeatmapDifficulty(NormalizeDifficultyName(song ? song->Difficulty : ""), difficulty);
             std::string characteristic = NormalizeCharacteristicName(song ? song->Characteristic : "");
             std::optional<GlobalNamespace::BeatmapKey> difficultyMatch;
 
@@ -476,7 +461,7 @@ namespace ScoreSaber::Features::Live::Compete::Services
                     difficultyMatch = key;
                 }
 
-                std::string keyCharacteristic = key.beatmapCharacteristic ? FromStringW(key.beatmapCharacteristic->get_serializedName()) : "";
+                std::string keyCharacteristic = ScoreSaber::Utils::ScoreSaberBeatmapKey::GetCharacteristicName(key);
                 if (characteristic.empty() || NormalizeCharacteristicName(keyCharacteristic) == characteristic)
                 {
                     return key;
@@ -522,7 +507,7 @@ namespace ScoreSaber::Features::Live::Compete::Services
 
         std::shared_ptr<Domain::CompeteSongSelection> CreateSongSelection(GlobalNamespace::BeatmapLevel* level, GlobalNamespace::BeatmapKey key, const LiveSongCommand* song, const std::optional<LiveSongDetails>& scoreSaberDetails)
         {
-            auto beatmapData = level->GetDifficultyBeatmapData(key.beatmapCharacteristic, key.difficulty);
+            auto beatmapData = level->GetDifficultyBeatmapData(by_ref(key).as_const());
             if (!beatmapData)
             {
                 return nullptr;
@@ -536,7 +521,7 @@ namespace ScoreSaber::Features::Live::Compete::Services
             selection->name = DisplaySongName(FromStringW(level->songName), FromStringW(level->songSubName));
             selection->mapper = MapperName(MappersFor(level, beatmapData));
             selection->difficulty = DifficultyDisplayName(key.difficulty);
-            selection->characteristic = key.beatmapCharacteristic ? FromStringW(key.beatmapCharacteristic->get_serializedName()) : "";
+            selection->characteristic = ScoreSaber::Utils::ScoreSaberBeatmapKey::GetCharacteristicName(key);
             selection->coverSource = "";
             selection->duration = FormatDuration(level->songDuration);
             selection->bpm = fmt::format("{}", static_cast<long long>(std::llround(level->beatsPerMinute)));
@@ -624,74 +609,6 @@ namespace ScoreSaber::Features::Live::Compete::Services
             selection->downloadUrl = details.DownloadUrl;
             return selection;
         }
-
-        // pc waits on the reflection-hooked SongsLoadedEvent; quest songcore hands
-        // out a shared_future for the refresh instead, so these polls replace it
-
-        void WaitForCurrentSongRefresh(const CancellationToken& cancellationToken)
-        {
-            if (!SongCore::API::Loading::AreSongsRefreshing())
-            {
-                return;
-            }
-
-            auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(SongRefreshTimeoutMs);
-            while (SongCore::API::Loading::AreSongsRefreshing())
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (std::chrono::steady_clock::now() >= deadline)
-                {
-                    throw std::runtime_error("Timed out waiting for SongCore to refresh songs");
-                }
-                std::this_thread::sleep_for(std::chrono::milliseconds(25));
-            }
-        }
-
-        void StartSongRefresh(const CancellationToken& cancellationToken)
-        {
-            auto started = std::make_shared<std::promise<std::shared_future<void>>>();
-            auto startedFuture = started->get_future();
-            Utils::Async::Main([started] {
-                started->set_value(SongCore::API::Loading::RefreshSongs(false));
-            });
-
-            while (startedFuture.wait_for(std::chrono::milliseconds(25)) != std::future_status::ready)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
-
-            std::shared_future<void> refresh = startedFuture.get();
-            if (!refresh.valid())
-            {
-                return;
-            }
-
-            auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(SongRefreshTimeoutMs);
-            while (refresh.wait_for(std::chrono::milliseconds(25)) != std::future_status::ready)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (std::chrono::steady_clock::now() >= deadline)
-                {
-                    throw std::runtime_error("Timed out waiting for SongCore to refresh songs");
-                }
-            }
-        }
-
-        void RefreshSongs(const CancellationToken& cancellationToken)
-        {
-            WaitForCurrentSongRefresh(cancellationToken);
-            StartSongRefresh(cancellationToken);
-        }
-
-        void RemoveDownloadEntry(const std::string& downloadKey, const std::shared_ptr<SharedDownload>& download)
-        {
-            std::lock_guard<std::mutex> lock(mapDownloadsLock);
-            auto it = mapDownloadsByHash.find(downloadKey);
-            if (it != mapDownloadsByHash.end() && it->second == download)
-            {
-                mapDownloadsByHash.erase(it);
-            }
-        }
     }
 
     void CompeteSongService::ctor(Core::BeatSaver::BeatSaverService* beatSaver)
@@ -702,17 +619,18 @@ namespace ScoreSaber::Features::Live::Compete::Services
 
     std::shared_ptr<Domain::CompeteSongSelection> CompeteSongService::ResolveOrDownload(const LiveSongCommand* song, const CancellationToken& cancellationToken)
     {
-        auto installed = ResolveInstalled(song, cancellationToken);
+        auto scoreSaberDetails = TryFetchScoreSaberSongDetails(song, cancellationToken);
+        auto installed = ResolveInstalled(song, scoreSaberDetails, cancellationToken);
         if (installed)
         {
             return installed;
         }
 
-        auto scoreSaberDetails = TryFetchScoreSaberSongDetails(song, cancellationToken);
         auto map = TryFetchBeatSaverMap(song, cancellationToken);
-        const BeatSaverVersion* version = _beatSaver->SelectVersion(map.has_value() ? &*map : nullptr, SongHash(song));
+        std::string hash = SongHash(song);
+        const BeatSaverVersion* version = _beatSaver->SelectVersion(map.has_value() ? &*map : nullptr, hash);
         LiveSongDetails details = MergeSongDetails(scoreSaberDetails, BuildBeatSaverSongDetails(song, map.has_value() ? &*map : nullptr, version));
-        DownloadAndRefresh(SongHash(song), version, cancellationToken);
+        _beatSaver->DownloadAndRefresh(hash, version, cancellationToken);
 
         auto resolved = ResolveInstalled(song, details, cancellationToken);
         if (resolved)
@@ -720,13 +638,11 @@ namespace ScoreSaber::Features::Live::Compete::Services
             return resolved;
         }
 
-        RefreshSongs(cancellationToken);
+        _beatSaver->RefreshSongs(cancellationToken);
         resolved = ResolveInstalled(song, details, cancellationToken);
         if (!resolved)
         {
-            // distinguish "songcore never loaded the folder" from "loaded but no
-            // usable beatmap key" for the next time this reproduces on device
-            std::string lowerHash = ToLower(SongHash(song));
+            std::string lowerHash = ToLower(hash);
             std::error_code folderError;
             bool folderExists = std::filesystem::exists(std::filesystem::path(SongCore::API::Loading::GetPreferredCustomLevelPath()) / lowerHash, folderError);
             bool levelLoaded = SongCore::API::Loading::GetLevelByHash(ToUpper(lowerHash));
@@ -857,62 +773,13 @@ namespace ScoreSaber::Features::Live::Compete::Services
         return details;
     }
 
-    void CompeteSongService::DownloadAndRefresh(const std::string& hash, const BeatSaverVersion* version, const CancellationToken& cancellationToken)
+    std::string CompeteSongService::DifficultyName(const MapDetailsResponseLeaderboardsItem* leaderboard)
     {
-        std::string normalizedHash = BeatSaverService::NormalizeHash(hash);
-        std::string downloadKey = ToUpper(normalizedHash); // the pc map compares OrdinalIgnoreCase
-        std::shared_ptr<SharedDownload> download;
-        bool isOwner = false;
-        {
-            std::lock_guard<std::mutex> lock(mapDownloadsLock);
-            auto existing = mapDownloadsByHash.find(downloadKey);
-            if (existing != mapDownloadsByHash.end())
-            {
-                download = existing->second;
-            }
-            else
-            {
-                download = std::make_shared<SharedDownload>();
-                download->future = download->promise.get_future().share();
-                mapDownloadsByHash[downloadKey] = download;
-                isOwner = true;
-            }
-        }
-
-        if (isOwner)
-        {
-            try
-            {
-                DownloadAndRefreshCore(normalizedHash, version, cancellationToken);
-                download->promise.set_value();
-            }
-            catch (...)
-            {
-                download->promise.set_exception(std::current_exception());
-            }
-        }
-
-        try
-        {
-            while (download->future.wait_for(std::chrono::milliseconds(25)) != std::future_status::ready)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
-            download->future.get();
-        }
-        catch (...)
-        {
-            RemoveDownloadEntry(downloadKey, download);
-            throw;
-        }
-        RemoveDownloadEntry(downloadKey, download);
+        return ::ScoreSaber::Features::Live::Compete::Services::DifficultyName(leaderboard);
     }
 
-    void CompeteSongService::DownloadAndRefreshCore(const std::string& hash, const BeatSaverVersion* version, const CancellationToken& cancellationToken)
+    std::string CompeteSongService::CharacteristicName(const MapDetailsResponseLeaderboardsItem* leaderboard)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        // quest beatsaver downloads are blocking and not cancellable mid-transfer
-        _beatSaver->DownloadMapByHash(hash, version);
-        RefreshSongs(cancellationToken);
+        return ::ScoreSaber::Features::Live::Compete::Services::CharacteristicName(leaderboard);
     }
 }

@@ -1,4 +1,5 @@
 #pragma once
+#include <System/Object.hpp>
 
 #include "Features/Live/Compete/Services/CompeteGameplayState.hpp"
 #include "Utils/DelegateUtils.hpp"

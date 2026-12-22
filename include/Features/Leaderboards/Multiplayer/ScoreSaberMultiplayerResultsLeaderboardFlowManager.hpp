@@ -1,8 +1,9 @@
 #pragma once
+#include <System/Object.hpp>
 
 #include <GlobalNamespace/BeatmapKey.hpp>
 #include <GlobalNamespace/MainFlowCoordinator.hpp>
-#include <GlobalNamespace/MultiplayerLevelScenesTransitionSetupDataSO.hpp>
+#include <GlobalNamespace/MultiplayerLevelScenesTransitionSetupData.hpp>
 #include <GlobalNamespace/MultiplayerResultsData.hpp>
 #include <GlobalNamespace/MultiplayerResultsViewController.hpp>
 #include <GlobalNamespace/PlatformLeaderboardViewController.hpp>
@@ -32,7 +33,7 @@ DECLARE_CLASS_CODEGEN_INTERFACES(
     DECLARE_OVERRIDE_METHOD_MATCH(void, Dispose, &::System::IDisposable::Dispose);
     DECLARE_INSTANCE_METHOD(void, MultiplayerResultsViewController_didActivateEvent, bool firstActivation, bool addedToHierarchy, bool screenSystemEnabling);
     DECLARE_INSTANCE_METHOD(void, MultiplayerResultsViewController_didDeactivateEvent, bool removedFromHierarchy, bool screenSystemDisabling);
-    DECLARE_INSTANCE_METHOD(void, MultiplayerLevelDidFinish, GlobalNamespace::MultiplayerLevelScenesTransitionSetupDataSO* transitionSetupData, GlobalNamespace::MultiplayerResultsData* results);
+    DECLARE_INSTANCE_METHOD(void, MultiplayerLevelDidFinish, GlobalNamespace::MultiplayerLevelScenesTransitionSetupData* transitionSetupData, GlobalNamespace::MultiplayerResultsData* results);
     DelegateUtils::DelegateW<GlobalNamespace::MultiplayerResultsViewController::DidActivateDelegate> didActivateDelegate;
     DelegateUtils::DelegateW<GlobalNamespace::MultiplayerResultsViewController::DidDeactivateDelegate> didDeactivateDelegate;
 };

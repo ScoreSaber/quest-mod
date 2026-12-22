@@ -11,6 +11,7 @@ namespace ScoreSaber::Data
     {
         GlobalPlayerScope scope = GlobalPlayerScope::Global;
         int page = 1;
+        int totalPages = 1;
         std::vector<Player> players;
     };
 }

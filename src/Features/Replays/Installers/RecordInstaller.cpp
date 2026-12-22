@@ -4,7 +4,7 @@
 #include <GlobalNamespace/PlayerSpecificSettings.hpp>
 #include "Features/Replays/Recorders/MainRecorder.hpp"
 #include "Features/Replays/ReplayStateRegistry.hpp"
-#include "Features/Replays/UI/GameReplayUI.hpp"
+#include "Features/Replays/UI/PauseMenuReplayController.hpp"
 #include <Zenject/ConcreteBinderGeneric_1.hpp>
 #include <Zenject/ConcreteIdBinderGeneric_1.hpp>
 #include <Zenject/DiContainer.hpp>
@@ -32,6 +32,7 @@ namespace ScoreSaber::ReplaySystem::Installers
             container->BindInterfacesAndSelfTo<Recorders::WallEventRecorder*>()->AsSingle();
             container->BindInterfacesAndSelfTo<Recorders::HsvConfigRecorder*>()->AsSingle();
             container->BindInterfacesAndSelfTo<Recorders::MainRecorder*>()->AsSingle();
+            container->BindInterfacesTo<UI::PauseMenuReplayController*>()->AsSingle();
             container->BindInterfacesTo<ScoreSaber::Features::Live::Compete::Services::CompetePauseGuard*>()->AsSingle();
         }
     }

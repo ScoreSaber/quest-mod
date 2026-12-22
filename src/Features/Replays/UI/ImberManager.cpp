@@ -1,246 +1,169 @@
 #include "Features/Replays/UI/ImberManager.hpp"
 
 #include "Data/Private/Settings.hpp"
-#include <HMUI/CurvedCanvasSettings.hpp>
-#include <UnityEngine/Mathf.hpp>
-#include <UnityEngine/RectTransformUtility.hpp>
-#include <UnityEngine/Vector2.hpp>
-#include <bsml/shared/BSML-Lite.hpp>
-#include "logging.hpp"
+#include "Features/Leaderboards/UI/UIElements.hpp"
+#include "Utils/SafePtr.hpp"
 
-using namespace UnityEngine;
-using namespace GlobalNamespace;
-using namespace ScoreSaber::Data::Private;
-using namespace BSML::Lite;
+#include <HMUI/CurvedCanvasSettings.hpp>
+#include <TMPro/TextAlignmentOptions.hpp>
+#include <UnityEngine/Canvas.hpp>
+#include <UnityEngine/Object.hpp>
+#include <UnityEngine/Quaternion.hpp>
+#include <UnityEngine/RectTransform.hpp>
+#include <UnityEngine/XR/XRNode.hpp>
 
 DEFINE_TYPE(ScoreSaber::ReplaySystem::UI, ImberManager);
 
 namespace ScoreSaber::ReplaySystem::UI
 {
-    void ImberManager::ctor(GlobalNamespace::IGamePause* gamePause,
-                            ScoreSaber::ReplaySystem::ReplayPlaybackContext* replayContext,
-                            ScoreSaber::ReplaySystem::UI::ImberScrubber* imberScrubber,
-                            ScoreSaber::ReplaySystem::UI::ImberSpecsReporter* imberSpecsReporter,
-                            ScoreSaber::ReplaySystem::UI::MainImberPanelView* mainImberPanelView,
-                            ScoreSaber::ReplaySystem::UI::SpectateAreaController* spectateAreaController,
-                            GlobalNamespace::AudioTimeSyncController* audioTimeSyncController,
-                            ScoreSaber::ReplaySystem::Playback::ReplayTimeSyncController* replayTimeSyncController,
-                            ScoreSaber::ReplaySystem::UI::ImberUIPositionController* imberUIPositionController,
-                            GlobalNamespace::AudioTimeSyncController::InitData* initData,
-                            ScoreSaber::ReplaySystem::Playback::PosePlayer* posePlayer)
+    void ImberManager::ctor(
+        ReplayHandPanel* panel,
+        SpectateAreaController* spectateAreaController,
+        ImberUIPositionController* imberUIPositionController,
+        Playback::PosePlayer* posePlayer,
+        GlobalNamespace::PauseMenuManager* pauseMenu)
     {
         INVOKE_CTOR();
-        _gamePause = il2cpp_utils::try_cast<GamePause>(gamePause).value();
-        _imberScrubber = imberScrubber;
-        _imberSpecsReporter = imberSpecsReporter;
-        _mainImberPanelView = mainImberPanelView;
+        _panel = panel;
         _spectateAreaController = spectateAreaController;
-        _audioTimeSyncController = audioTimeSyncController;
-        _replayTimeSyncController = replayTimeSyncController;
         _imberUIPositionController = imberUIPositionController;
-        _initData = initData;
         _posePlayer = posePlayer;
-
-        for (auto &sp : Settings::spectatorPositions) {
-            _positions.push_back(sp.name);
-        }
-
-        _mainImberPanelView->Setup(initData->timeScale, 90, _positions.front(), _positions);
-
-        auto replayFile = replayContext->GetReplayFile();
-        _imberScrubber->Setup(replayFile->metadata->FailTime, replayContext->HasModifier("NF"));
-        _initialTimeScale = replayContext->GetInitialTimeScale();
+        _pauseMenu = pauseMenu;
     }
 
     void ImberManager::Initialize()
     {
         SafePtr<ImberManager> self(this);
-
-        _mainImberPanelView->DidClickLoop = [self]() {
-            self->MainImberPanelView_DidClickLoop();
-        };
-        _mainImberPanelView->DidPositionJump = [self]() {
-            self->MainImberPanelView_DidPositionJump();
-        };
-        _mainImberPanelView->DidClickRestart = [self]() {
-            self->MainImberPanelView_DidClickRestart();
-        };
-        _mainImberPanelView->DidClickPausePlay = [self]() {
-            self->MainImberPanelView_DidClickPausePlay();
-        };
-        _mainImberPanelView->DidTimeSyncChange = [self](float value) {
-            self->MainImberPanelView_DidTimeSyncChange(value);
-        };
-        _mainImberPanelView->DidChangeVisiblity = [self](bool value) {
-            self->MainImberPanelView_DidChangeVisibility(value);
-        };
-        _mainImberPanelView->HandDidSwitchEvent = [self](XR::XRNode value) {
-            self->MainImberPanelView_DidHandSwitchEvent(value);
-        };
-        _mainImberPanelView->DidPositionPreviewChange = [self](std::string value) {
-            self->MainImberPanelView_DidPositionPreviewChange(value);
-        };
-        _mainImberPanelView->DidPositionTabVisibilityChange = [self](bool value) {
-            self->MainImberPanelView_DidPositionTabVisibilityChange(value);
-        };
-        _spectateAreaController->DidUpdatePlayerSpectatorPose = [self](Vector3 position, Quaternion rotation) {
-            self->SpectateAreaController_DidUpdatePlayerSpectatorPose(position, rotation);
-        };
-        _imberScrubber->DidCalculateNewTime = [self](float value) {
-            self->ImberScrubber_DidCalculateNewTime(value);
-        };
-        _imberSpecsReporter->DidReport = [self](int fps, float leftSaberSpeed, float rightSaberSpeed) {
-            self->ImberSpecsReporter_DidReport(fps, leftSaberSpeed, rightSaberSpeed);
-        };
-        _didResumeDelegate = { &ImberManager::GamePause_didResumeEvent, this };
-        _gamePause->___didResumeEvent += _didResumeDelegate;
-
-        if (!Settings::hasOpenedReplayUI) {
+        if (_panel)
+        {
+            _closeToken = _panel->CloseRequested.Add([self]() {
+                if (self) self->Close();
+            });
+            _exitToken = _panel->ExitRequested.Add([self]() {
+                if (self) self->Exit();
+            });
+            _swapToken = _panel->SwapHandRequested.Add([self]() {
+                if (self) self->SwapHand();
+            });
+            _previewToken = _panel->ViewPreviewed.Add([self](const std::string& view) {
+                if (self && self->_spectateAreaController) self->_spectateAreaController->AnimateTo(StringW(view));
+            });
+            _chooseToken = _panel->ViewChosen.Add([self](const std::string& view) {
+                if (self) self->ChooseView(view);
+            });
+        }
+        if (_imberUIPositionController)
+        {
+            _visibilityToken = _imberUIPositionController->VisibilityChanged.Add([self](bool visible) {
+                if (self) self->VisibilityChanged(visible);
+            });
+        }
+        if (_spectateAreaController)
+        {
+            _spectateAreaController->DidUpdatePlayerSpectatorPose = [self](UnityEngine::Vector3 pos, UnityEngine::Quaternion) {
+                if (!self) return;
+                if (self->_imberUIPositionController) self->_imberUIPositionController->SetControllerOffset(pos);
+                if (self->_posePlayer) self->_posePlayer->SetSpectatorOffset(pos);
+            };
+        }
+        if (!Data::Private::Settings::hasOpenedReplayUI)
+        {
             CreateWatermark();
         }
     }
 
-    void ImberManager::MainImberPanelView_DidHandSwitchEvent(XR::XRNode hand)
+    void ImberManager::Close()
     {
-
-        if (hand == XR::XRNode::RightHand) {
-            Settings::leftHandedReplayUI = true;
-        }
-        if (hand == XR::XRNode::LeftHand) {
-            Settings::leftHandedReplayUI = false;
-        }
-        Settings::SaveSettings();
-
-        _imberUIPositionController->UpdateTrackingHand(hand);
+        if (_imberUIPositionController) _imberUIPositionController->SetVisible(false);
     }
 
-    void ImberManager::GamePause_didResumeEvent()
+    void ImberManager::Exit()
     {
-        _mainImberPanelView->_playPauseText = "PAUSE";
+        if (_imberUIPositionController) _imberUIPositionController->SetVisible(false);
+        if (_pauseMenu) _pauseMenu->MenuButtonPressed();
     }
 
-    void ImberManager::ImberSpecsReporter_DidReport(int fps, float leftSaberSpeed, float rightSaberSpeed)
+    void ImberManager::SwapHand()
     {
-        if (_mainImberPanelView->_didParse && _mainImberPanelView->get_visibility())
+        auto currentHand = _imberUIPositionController
+            ? _imberUIPositionController->TrackingHand()
+            : (Data::Private::Settings::leftHandedReplayUI ? UnityEngine::XR::XRNode::RightHand : UnityEngine::XR::XRNode::LeftHand);
+        auto nextHand = currentHand == UnityEngine::XR::XRNode::LeftHand
+            ? UnityEngine::XR::XRNode::RightHand
+            : UnityEngine::XR::XRNode::LeftHand;
+        Data::Private::Settings::leftHandedReplayUI = nextHand == UnityEngine::XR::XRNode::RightHand;
+        Data::Private::Settings::SaveSettings();
+        if (_imberUIPositionController)
         {
-            _mainImberPanelView->set_fps(fps);
-            _mainImberPanelView->set_leftSaberSpeed(leftSaberSpeed * (_initialTimeScale / _audioTimeSyncController->timeScale));
-            _mainImberPanelView->set_rightSaberSpeed(rightSaberSpeed * (_initialTimeScale / _audioTimeSyncController->timeScale));
+            _imberUIPositionController->UpdateTrackingHand(nextHand);
         }
     }
 
-    void ImberManager::SpectateAreaController_DidUpdatePlayerSpectatorPose(Vector3 position, Quaternion rotation)
+    void ImberManager::ChooseView(const std::string& view)
     {
-        _imberUIPositionController->SetControllerOffset(position);
-        _posePlayer->SetSpectatorOffset(position);
-    }
-
-    void ImberManager::CreateWatermark()
-    {
-        auto _watermarkObject = GameObject::New_ctor("Replay Prompt");
-        auto _watermarkObjectTransform = _watermarkObject->transform;
-        _watermarkObjectTransform->localScale = Vector3(0.05f, 0.05f, 0.05f);
-        _watermarkObjectTransform->position = Vector3(0.0f, 0.025f, 0.8f);
-        _watermarkObjectTransform->rotation = Quaternion::Euler(Vector3(90.0f, 0.0f, 0.0f));
-        auto canvas = _watermarkObject->AddComponent<Canvas*>();
-        auto canvasRectTransform = canvas->transform->GetComponent<RectTransform*>();
-        canvasRectTransform->sizeDelta = Vector2(100.0f, 50.0f);
-
-        auto curvedCanvasSettigns = _watermarkObject->AddComponent<HMUI::CurvedCanvasSettings*>();
-        curvedCanvasSettigns->SetRadius(0.0f);
-
-        auto curvedTextMeshPro = CreateText(canvasRectTransform, "Double click left trigger to open Replay menu", Vector2(0.0f, 0.0f), {100.0f, 50.0f});
-        curvedTextMeshPro->alignment = TMPro::TextAlignmentOptions::Center;
-        curvedTextMeshPro->fontSize = 4.0f;
-        curvedTextMeshPro->color = Color(0.95f, 0.95f, 0.95f, 0.95f);
-    }
-
-    // UI Callbacks
-    void ImberManager::MainImberPanelView_DidPositionTabVisibilityChange(bool value)
-    {
-        if (value)
+        if (_spectateAreaController)
         {
-            _spectateAreaController->AnimateTo(_mainImberPanelView->_location);
-        }
-        else
-        {
+            _spectateAreaController->JumpToCallback(StringW(view));
             _spectateAreaController->Dismiss();
         }
     }
 
-    void ImberManager::MainImberPanelView_DidPositionPreviewChange(StringW value)
+    void ImberManager::VisibilityChanged(bool visible)
     {
-        _spectateAreaController->AnimateTo(value);
-    }
-
-    void ImberManager::MainImberPanelView_DidPositionJump()
-    {
-        _spectateAreaController->JumpToCallback(_mainImberPanelView->_location);
-    }
-
-    void ImberManager::ImberScrubber_DidCalculateNewTime(float newTime)
-    {
-        _replayTimeSyncController->OverrideTime(newTime);
-    }
-
-    void ImberManager::MainImberPanelView_DidClickLoop()
-    {
-        _imberScrubber->_loopMode = !_imberScrubber->_loopMode;
-        _mainImberPanelView->_loopText = _imberScrubber->_loopMode ? "UNLOOP" : "LOOP";
-    }
-
-    void ImberManager::MainImberPanelView_DidClickRestart()
-    {
-        _replayTimeSyncController->OverrideTime(0.0f);
-    }
-
-    void ImberManager::MainImberPanelView_DidClickPausePlay()
-    {
-        if (_audioTimeSyncController->state == GlobalNamespace::AudioTimeSyncController::State::Playing)
+        if (!visible)
         {
-            _replayTimeSyncController->CancelAllHitSounds();
-            _mainImberPanelView->_playPauseText = "PLAY";
-            _audioTimeSyncController->Pause();
+            if (_spectateAreaController) _spectateAreaController->Dismiss();
         }
-        else if (_audioTimeSyncController->state == GlobalNamespace::AudioTimeSyncController::State::Paused)
+        else if (_watermark)
         {
-            _mainImberPanelView->_playPauseText = "PAUSE";
-            _audioTimeSyncController->Resume();
-        }
-    }
-
-    void ImberManager::MainImberPanelView_DidTimeSyncChange(float value)
-    {
-        _replayTimeSyncController->OverrideTimeScale(value);
-    }
-
-    void ImberManager::MainImberPanelView_DidChangeVisibility(bool value)
-    {
-        _imberUIPositionController->SetActiveState(value);
-        _mainImberPanelView->set_visibility(value);
-        _imberScrubber->set_visibility(value);
-        if (!value)
-        {
-            _spectateAreaController->Dismiss();
+            UnityEngine::Object::Destroy(_watermark.ptr());
+            _watermark = nullptr;
         }
     }
 
     void ImberManager::Dispose()
     {
-        _mainImberPanelView->DidClickLoop = nullptr;
-        _mainImberPanelView->DidPositionJump = nullptr;
-        _mainImberPanelView->DidClickRestart = nullptr;
-        _mainImberPanelView->DidClickPausePlay = nullptr;
-        _mainImberPanelView->DidTimeSyncChange = nullptr;
-        _mainImberPanelView->DidChangeVisiblity = nullptr;
-        _mainImberPanelView->HandDidSwitchEvent = nullptr;
-        _mainImberPanelView->DidPositionPreviewChange = nullptr;
-        _mainImberPanelView->DidPositionTabVisibilityChange = nullptr;
-        _spectateAreaController->DidUpdatePlayerSpectatorPose = nullptr;
-        _imberScrubber->DidCalculateNewTime = nullptr;
-        _imberSpecsReporter->DidReport = nullptr;
-
-        _gamePause->___didResumeEvent -= _didResumeDelegate;
+        if (_panel)
+        {
+            if (_closeToken != 0) _panel->CloseRequested.Remove(_closeToken);
+            if (_exitToken != 0) _panel->ExitRequested.Remove(_exitToken);
+            if (_swapToken != 0) _panel->SwapHandRequested.Remove(_swapToken);
+            if (_previewToken != 0) _panel->ViewPreviewed.Remove(_previewToken);
+            if (_chooseToken != 0) _panel->ViewChosen.Remove(_chooseToken);
+        }
+        if (_imberUIPositionController && _visibilityToken != 0)
+        {
+            _imberUIPositionController->VisibilityChanged.Remove(_visibilityToken);
+        }
+        if (_spectateAreaController)
+        {
+            _spectateAreaController->DidUpdatePlayerSpectatorPose = nullptr;
+        }
+        if (_watermark)
+        {
+            UnityEngine::Object::Destroy(_watermark.ptr());
+            _watermark = nullptr;
+        }
     }
 
-} // namespace ScoreSaber::ReplaySystem::UI
+    void ImberManager::CreateWatermark()
+    {
+        _watermark = UnityEngine::GameObject::New_ctor("Replay Prompt");
+        auto t = _watermark->get_transform();
+        t->set_localScale({0.05f, 0.05f, 0.05f});
+        t->set_position({0.0f, 0.025f, -0.8f});
+        t->set_rotation(UnityEngine::Quaternion::Euler({90.0f, 0.0f, 0.0f}));
+
+        auto* canvas = _watermark->AddComponent<UnityEngine::Canvas*>();
+        if (auto* rect = canvas->get_gameObject()->GetComponent<UnityEngine::RectTransform*>())
+        {
+            rect->set_sizeDelta({100.0f, 50.0f});
+            auto* curved = _watermark->AddComponent<HMUI::CurvedCanvasSettings*>();
+            curved->SetRadius(0.0f);
+
+            auto* text = Features::Leaderboards::UI::UIElements::CreateText(rect, "PromptText", {0.0f, 0.0f}, {100.0f, 20.0f}, 4.0f, TMPro::TextAlignmentOptions::Center);
+            text->set_text("Double click either trigger to open the replay controls");
+            text->set_color({0.95f, 0.95f, 0.95f, 1.0f});
+        }
+    }
+}

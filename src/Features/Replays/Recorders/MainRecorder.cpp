@@ -14,7 +14,7 @@
 #include "Data/Private/Settings.hpp"
 #include "Services/ReplayService.hpp"
 #include <System/Action.hpp>
-#include <beatsaber-hook/shared/utils/hooking.hpp>
+#include <beatsaber-hook/shared/hooking.hpp>
 #include <custom-types/shared/delegate.hpp>
 #include "logging.hpp"
 
@@ -40,7 +40,7 @@ namespace ScoreSaber::ReplaySystem::Recorders
         _hsvConfigRecorder = hsvConfigRecorder;
         _liveReplayStreamingService = liveReplayStreamingService;
         auto gamePause = container->TryResolve<GlobalNamespace::IGamePause*>();
-        _gamePause = gamePause ? il2cpp_utils::try_cast<GlobalNamespace::GamePause>(gamePause).value_or(nullptr) : nullptr;
+        _gamePause = gamePause ? i2c::try_cast<GlobalNamespace::GamePause*>(gamePause) : nullptr;
         _audioTimeSyncController = container->TryResolve<GlobalNamespace::AudioTimeSyncController*>();
     }
 
@@ -79,7 +79,22 @@ namespace ScoreSaber::ReplaySystem::Recorders
         return _audioTimeSyncController ? _audioTimeSyncController->songTime : 0.0f;
     }
 
+    bool MainRecorder::HasRecordedData() const
+    {
+        return _poseRecorder && _poseRecorder->PoseCount() > 0;
+    }
+
     std::shared_ptr<ReplayFile> MainRecorder::ExportCurrentReplay()
+    {
+        return BuildReplayFile(_pauseEventRecorder->Export());
+    }
+
+    std::shared_ptr<ReplayFile> MainRecorder::Snapshot()
+    {
+        return BuildReplayFile(_pauseEventRecorder->Snapshot());
+    }
+
+    std::shared_ptr<ReplayFile> MainRecorder::BuildReplayFile(vector<PauseEvent> pauseKeyframes)
     {
         std::shared_ptr<Metadata> metadata = _metadataRecorder->Export();
         vector<VRPoseGroup> poseKeyFrames = _poseRecorder->Export();
@@ -90,7 +105,7 @@ namespace ScoreSaber::ReplaySystem::Recorders
         vector<MultiplierEvent> multiplierKeyframes = _scoreEventRecorder->ExportMultiplierKeyframes();
         vector<EnergyEvent> energyKeyframes = _energyEventRecorder->Export();
         auto file = std::make_shared<ReplayFile>(metadata, poseKeyFrames, heightKeyframes, noteKeyframes, scoreKeyframes, comboKeyframes, multiplierKeyframes, energyKeyframes);
-        file->pauseKeyframes = _pauseEventRecorder->Export();
+        file->pauseKeyframes = std::move(pauseKeyframes);
         file->wallKeyframes = _wallEventRecorder->Export();
         file->hsvConfig = _hsvConfig;
         return file;

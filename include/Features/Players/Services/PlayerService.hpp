@@ -1,8 +1,7 @@
-
 #pragma once
-#include <beatsaber-hook/shared/utils/typedefs.h>
-#include <functional>
-#include <string>
+#include <beatsaber-hook/shared/stringw.hpp>
+#include <beatsaber-hook/shared/types.hpp>
+
 namespace ScoreSaber::Services::PlayerService
 {
     enum LoginStatus
@@ -11,12 +10,10 @@ namespace ScoreSaber::Services::PlayerService
         InProgress = 1,
         Error = 2,
         Success = 3,
+        Unpaired = 4,
     };
 
-    void AuthenticateUser(std::function<void(LoginStatus)> finished);
-    void UpdatePlayerInfo();
     void OnSoftRestart();
-    std::string GetLocalPlayerId();
     StringW GetLocalPlayerName();
 
 } // namespace ScoreSaber::Services::PlayerService

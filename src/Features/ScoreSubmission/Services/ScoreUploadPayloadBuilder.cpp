@@ -121,7 +121,7 @@ namespace ScoreSaber::Features::ScoreSubmission::Services
     ScoreUploadPayload ScoreUploadPayloadBuilder::Build(BeatmapLevel* beatmapLevel, BeatmapKey beatmapKey, LevelCompletionResults* levelCompletionResults, float playOutcomeTime, std::optional<ScoreSaber::Core::Gameplay::ScoreSaberPlayOutcome> playOutcomeOverride)
     {
         std::string levelHash = ScoreSaber::Utils::ScoreSaberBeatmapKey::GetSongHash(beatmapKey);
-        std::string gameMode = "Solo" + std::string(beatmapKey.beatmapCharacteristic->serializedName);
+        std::string gameMode = ScoreSaber::Utils::ScoreSaberBeatmapKey::ToGameMode(beatmapKey);
         std::string deviceHmd = fmt::format("standalone_hmd:(ovrplugin):{:s}({:d})", StringUtils::stringify_OVRPlugin_SystemHeadset(OVRPlugin::GetSystemHeadsetType()), (int)OVRPlugin::GetSystemHeadsetType());
         std::string deviceController = fmt::format("standalone_controller:(ovrplugin):{:s}({:d})", StringUtils::stringify_OVRPlugin_Controller(OVRPlugin::GetActiveController()), (int)OVRPlugin::GetActiveController());
 
@@ -129,7 +129,7 @@ namespace ScoreSaber::Features::ScoreSubmission::Services
         std::optional<ScoreSaber::Data::GameSession> session = _gameSessionService->GetGameSession();
         ScoreSaberUploadData data(Paper::StringConvert::from_utf8(session.has_value() ? session->playerName : ""),
                                   _gameSessionService->GetLocalPlayerId(),
-                                  levelCompletionResults->multipliedScore,
+                                  levelCompletionResults->score.multiplied,
                                   levelHash,
                                   beatmapLevel->songName,
                                   beatmapLevel->songSubName,
@@ -143,7 +143,7 @@ namespace ScoreSaber::Features::ScoreSubmission::Services
                                   ScoreSaber::Core::Gameplay::ToString(playOutcomeOverride.value_or(ScoreSaber::Core::Gameplay::FromLevelCompletionResults(levelCompletionResults))),
                                   playOutcomeTime,
                                   levelCompletionResults->badCutsCount,
-                                  levelCompletionResults->missedCount,
+                                  levelCompletionResults->missedCutsCount,
                                   levelCompletionResults->maxCombo,
                                   levelCompletionResults->fullCombo,
                                   deviceHmd,
@@ -152,7 +152,7 @@ namespace ScoreSaber::Features::ScoreSubmission::Services
 
         std::string uploadData = data.serialize();
 
-        return {EncryptUploadData(uploadData, _gameSessionService), uploadVersionHash, levelCompletionResults->multipliedScore, uploadData};
+        return {EncryptUploadData(uploadData, _gameSessionService), uploadVersionHash, levelCompletionResults->score.multiplied, uploadData, data};
     }
 
     ScoreUploadPayload ScoreUploadPayloadBuilder::RebuildWithCurrentSession(const ScoreUploadPayload& payload)
@@ -162,7 +162,7 @@ namespace ScoreSaber::Features::ScoreSubmission::Services
             return payload;
         }
 
-        return {EncryptUploadData(payload.serializedScoreData, _gameSessionService), payload.uploadVersionHash, payload.multipliedScore, payload.serializedScoreData};
+        return {EncryptUploadData(payload.serializedScoreData, _gameSessionService), payload.uploadVersionHash, payload.multipliedScore, payload.serializedScoreData, payload.uploadData};
     }
 
     std::string ScoreUploadPayloadBuilder::GetVersionHash()

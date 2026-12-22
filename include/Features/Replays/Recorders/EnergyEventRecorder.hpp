@@ -1,4 +1,5 @@
 #pragma once
+#include <System/Object.hpp>
 
 #include "Features/Live/Replay/LiveReplayStreamingService.hpp"
 #include "Features/Replays/Format/ReplayFile.hpp"

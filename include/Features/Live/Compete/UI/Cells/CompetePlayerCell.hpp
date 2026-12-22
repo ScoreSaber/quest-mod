@@ -1,4 +1,5 @@
 #pragma once
+#include <System/Object.hpp>
 
 #include "Core/Presentation/ScoreSaberUIMaterials.hpp"
 #include "Features/Live/Compete/Domain/CompetePlayer.hpp"

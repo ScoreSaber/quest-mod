@@ -1,4 +1,5 @@
 #pragma once
+#include <System/Object.hpp>
 
 #include "Core/Api/ScoreSaberApiClient.hpp"
 #include "Core/BeatSaver/BeatSaverService.hpp"
@@ -41,7 +42,9 @@ DECLARE_CLASS_CODEGEN(ScoreSaber::Features::Live::Compete::Services, CompeteSong
     DECLARE_CTOR(ctor, Core::BeatSaver::BeatSaverService* beatSaver);
 
 public:
-    // blocking; call off the main thread
+    static std::string DifficultyName(const Core::Api::Generated::MapDetailsResponseLeaderboardsItem* leaderboard);
+    static std::string CharacteristicName(const Core::Api::Generated::MapDetailsResponseLeaderboardsItem* leaderboard);
+
     std::shared_ptr<Domain::CompeteSongSelection> ResolveOrDownload(const ::ScoreSaber::Live::V1::LiveSongCommand* song, const CancellationToken& cancellationToken);
     std::shared_ptr<Domain::CompeteSongSelection> ResolveInstalled(const ::ScoreSaber::Live::V1::LiveSongCommand* song, const CancellationToken& cancellationToken);
     std::shared_ptr<Domain::CompeteSongSelection> CreatePreview(const ::ScoreSaber::Live::V1::LiveSongCommand* song, const CancellationToken& cancellationToken);
@@ -53,6 +56,4 @@ private:
     std::optional<LiveSongDetails> TryFetchScoreSaberSongDetails(const ::ScoreSaber::Live::V1::LiveSongCommand* song, const CancellationToken& cancellationToken);
     std::optional<Core::BeatSaver::BeatSaverMap> TryFetchBeatSaverMap(const ::ScoreSaber::Live::V1::LiveSongCommand* song, const CancellationToken& cancellationToken);
     LiveSongDetails BuildBeatSaverSongDetails(const ::ScoreSaber::Live::V1::LiveSongCommand* song, const Core::BeatSaver::BeatSaverMap* map, const Core::BeatSaver::BeatSaverVersion* version);
-    void DownloadAndRefresh(const std::string& hash, const Core::BeatSaver::BeatSaverVersion* version, const CancellationToken& cancellationToken);
-    void DownloadAndRefreshCore(const std::string& hash, const Core::BeatSaver::BeatSaverVersion* version, const CancellationToken& cancellationToken);
 };

@@ -4,6 +4,7 @@
 #include <GlobalNamespace/Saber.hpp>
 #include <GlobalNamespace/SettingsManager.hpp>
 #include <GlobalNamespace/VRController.hpp>
+#include <UnityEngine/AudioListener.hpp>
 #include <UnityEngine/Component.hpp>
 #include <UnityEngine/GameObject.hpp>
 #include <UnityEngine/Mathf.hpp>
@@ -69,9 +70,19 @@ namespace ScoreSaber::ReplaySystem::Playback
             return;
         }
 
-        _desktopCamera = Resources::FindObjectsOfTypeAll<Camera*>()->First([](Camera* camera) {
-            return camera->name == "RecorderCamera";
-        });
+        _desktopCamera = nullptr;
+        auto cameras = Resources::FindObjectsOfTypeAll<Camera*>();
+        if (cameras)
+        {
+            for (auto* camera : cameras)
+            {
+                if (camera && camera->name == "RecorderCamera")
+                {
+                    _desktopCamera = camera;
+                    break;
+                }
+            }
+        }
         if (!_desktopCamera)
         {
             ERROR("Cannot set up replay cameras without RecorderCamera");
@@ -96,6 +107,10 @@ namespace ScoreSaber::ReplaySystem::Playback
 
         GameObject* spectatorObject = GameObject::New_ctor("SpectatorParent");
         _spectatorCamera = UnityEngine::Object::Instantiate(_desktopCamera);
+        if (_spectatorCamera && !_spectatorCamera->gameObject->GetComponent<UnityEngine::AudioListener*>())
+        {
+            _spectatorCamera->gameObject->AddComponent<UnityEngine::AudioListener*>();
+        }
 
         spectatorObject->transform->position = Vector3(_settingsManager->settings.room.center.x + _spectatorOffset.x, _settingsManager->settings.room.center.y + _spectatorOffset.y, _settingsManager->settings.room.center.z + _spectatorOffset.z);
         Quaternion rotation = Quaternion::Euler(0.0f, _settingsManager->settings.room.rotation, 0.0f);

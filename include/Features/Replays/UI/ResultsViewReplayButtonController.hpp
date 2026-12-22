@@ -1,4 +1,5 @@
 #pragma once
+#include <System/Object.hpp>
 
 #include "Features/Replays/ReplayLoader.hpp"
 
@@ -34,10 +35,8 @@ DECLARE_CLASS_CODEGEN_INTERFACES(
     DECLARE_INSTANCE_METHOD(void, ResultsViewController_didActivateEvent, bool firstActivation, bool addedToHierarchy, bool screenSystemEnabling);
     DECLARE_INSTANCE_METHOD(void, ResultsViewController_restartButtonPressedEvent, UnityW<GlobalNamespace::ResultsViewController> obj);
     DECLARE_INSTANCE_METHOD(void, ResultsViewController_continueButtonPressedEvent, UnityW<GlobalNamespace::ResultsViewController> obj);
-    DECLARE_INSTANCE_METHOD(void, WaitForReplay);
     DECLARE_INSTANCE_METHOD(void, ClickedReplayButton);
     std::vector<char> _serializedReplay;
-    bool _replayReady = false;
     DelegateUtils::DelegateW<HMUI::ViewController::DidActivateDelegate> didActivateDelegate;
     DelegateUtils::DelegateW<System::Action_1<UnityW<GlobalNamespace::ResultsViewController>>> continueButtonPressedDelegate;
     DelegateUtils::DelegateW<System::Action_1<UnityW<GlobalNamespace::ResultsViewController>>> restartButtonPressedDelegate;

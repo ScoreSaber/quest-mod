@@ -1,158 +1,292 @@
 #include "Features/Replays/UI/ImberUIPositionController.hpp"
 
 #include "Data/Private/Settings.hpp"
+#include "Utils/SafePtr.hpp"
 
-#include <UnityEngine/Resources.hpp>
+#include <UnityEngine/GameObject.hpp>
+#include <UnityEngine/Quaternion.hpp>
+#include <UnityEngine/Time.hpp>
 #include <UnityEngine/WaitForEndOfFrame.hpp>
-#include "logging.hpp"
-#include "Utils/OperatorOverloads.hpp"
-
-using namespace UnityEngine;
-using namespace GlobalNamespace;
-using namespace ScoreSaber::Data::Private;
+#include <custom-types/shared/delegate.hpp>
 
 DEFINE_TYPE(ScoreSaber::ReplaySystem::UI, ImberUIPositionController);
 
 namespace ScoreSaber::ReplaySystem::UI
 {
-    void ImberUIPositionController::ctor(GlobalNamespace::IGamePause* gamePause, ReplaySystem::UI::ImberScrubber* imberScrubber, GlobalNamespace::PauseMenuManager* pauseMenuManager, ReplaySystem::UI::MainImberPanelView* mainImberPanelView, ReplaySystem::UI::VRControllerAccessor* vrControllerAccessor)
+    namespace
+    {
+        constexpr float TriggerThreshold = 0.5f;
+        constexpr float DoubleClickSeconds = 0.75f;
+    }
+
+    void ImberUIPositionController::ctor(
+        GlobalNamespace::IGamePause* gamePause,
+        GlobalNamespace::PauseMenuManager* pauseMenuManager,
+        ReplayHandPanel* panel)
     {
         INVOKE_CTOR();
-        _gamePause = il2cpp_utils::try_cast<GamePause>(gamePause).value();
-        _imberScrubber = imberScrubber;
-        _mainImberPanelView = mainImberPanelView;
-        _vrControllerAccessor = vrControllerAccessor;
-        _pauseMenuManagerTransform = pauseMenuManager->transform;
-        _menuWrapperTransform = _pauseMenuManagerTransform->Find("Wrapper/MenuWrapper");
-        _menuControllerTransform = _vrControllerAccessor->_leftController->transform->parent;
-        _vrGraphicRaycaster = _menuWrapperTransform->GetComponentInChildren<VRUIControls::VRGraphicRaycaster*>();
-        _canvas = _vrGraphicRaycaster->GetComponent<Canvas*>();
-        _curve = _canvas->GetComponent<HMUI::CurvedCanvasSettings*>();
-        _controllerOffset = Vector3(0.0f, 0.0f, -2.0f);
+        _gamePause = i2c::try_cast<GlobalNamespace::GamePause*>(gamePause);
+        _panel = panel;
+        _handTrack = UnityEngine::XR::XRNode::LeftHand;
+
+        if (pauseMenuManager)
+        {
+            _pauseMenuManagerTransform = pauseMenuManager->get_transform();
+            if (auto left = _pauseMenuManagerTransform->Find("MenuControllers/ControllerLeft"))
+            {
+                _leftController = left->GetComponent<GlobalNamespace::VRController*>();
+                _menuControllerTransform = left->get_parent();
+            }
+            if (auto right = _pauseMenuManagerTransform->Find("MenuControllers/ControllerRight"))
+            {
+                _rightController = right->GetComponent<GlobalNamespace::VRController*>();
+            }
+            _menuWrapperTransform = _pauseMenuManagerTransform->Find("Wrapper/MenuWrapper");
+            if (_menuWrapperTransform)
+            {
+                _vrGraphicRaycaster = _menuWrapperTransform->GetComponentInChildren<VRUIControls::VRGraphicRaycaster*>();
+                if (_vrGraphicRaycaster)
+                {
+                    _canvas = _vrGraphicRaycaster->GetComponent<UnityEngine::Canvas*>();
+                    if (_canvas)
+                    {
+                        _curve = _canvas->GetComponent<HMUI::CurvedCanvasSettings*>();
+                    }
+                }
+            }
+        }
     }
+
+    GlobalNamespace::VRController* ImberUIPositionController::ActiveController()
+    {
+        return _handTrack == UnityEngine::XR::XRNode::LeftHand ? _leftController.ptr() : _rightController.ptr();
+    }
+
     void ImberUIPositionController::Initialize()
     {
-        _didResumeDelegate = { &ImberUIPositionController::GamePause_didResumeEvent, this };
-        _didPauseDelegate = { &ImberUIPositionController::GamePause_didPauseEvent, this };
-        _gamePause->___didResumeEvent += _didResumeDelegate;
-        _gamePause->___didPauseEvent += _didPauseDelegate;
-        _pauseMenuManagerTransform->position = Vector3(_controllerOffset.x, _controllerOffset.y, _controllerOffset.z);
+        SafePtr<ImberUIPositionController> self(this);
+        _didPauseDelegate = custom_types::MakeDelegate<System::Action*>(std::function<void()>([self]() {
+            if (self) self->GamePause_didPauseEvent();
+        }));
+        _didResumeDelegate = custom_types::MakeDelegate<System::Action*>(std::function<void()>([self]() {
+            if (self) self->GamePause_didResumeEvent();
+        }));
 
-        if (Settings::leftHandedReplayUI) {
-            _handTrack = XR::XRNode::RightHand;
+        if (_gamePause)
+        {
+            _gamePause->add_didPauseEvent(_didPauseDelegate.ptr());
+            _gamePause->add_didResumeEvent(_didResumeDelegate.ptr());
+        }
+        if (_pauseMenuManagerTransform)
+        {
+            _pauseMenuManagerTransform->set_position({0.0f, 0.0f, -2.0f});
+        }
+        if (Data::Private::Settings::leftHandedReplayUI)
+        {
+            _handTrack = UnityEngine::XR::XRNode::RightHand;
         }
     }
-    void ImberUIPositionController::GamePause_didResumeEvent()
+
+    bool ImberUIPositionController::TriggerDoubleClick::Update(float triggerValue)
     {
-        _isPaused = false;
-        _menuWrapperTransform->gameObject->SetActive(_isActive);
-        _menuControllerTransform->gameObject->SetActive(_isActive);
-        _vrGraphicRaycaster->enabled = _isActive;
+        float now = UnityEngine::Time::get_unscaledTime();
+        if (firstClickTime.has_value() && now - *firstClickTime > DoubleClickSeconds)
+        {
+            firstClickTime.reset();
+        }
+
+        if (triggerValue >= TriggerThreshold && !held)
+        {
+            held = true;
+            if (firstClickTime.has_value())
+            {
+                firstClickTime.reset();
+                return true;
+            }
+            firstClickTime = now;
+        }
+        else if (triggerValue < TriggerThreshold && held)
+        {
+            held = false;
+        }
+
+        return false;
     }
-    void ImberUIPositionController::GamePause_didPauseEvent()
+
+    void ImberUIPositionController::TriggerDoubleClick::ResetClick()
     {
-        _isPaused = true;
-        _menuWrapperTransform->gameObject->SetActive(false);
-        _curve->enabled = true;
-        _canvas->enabled = true;
-        _menuControllerTransform->gameObject->SetActive(true);
+        firstClickTime.reset();
     }
+
     void ImberUIPositionController::Tick()
     {
-        VRController* controller = _handTrack == XR::XRNode::LeftHand ? _vrControllerAccessor->_leftController : _vrControllerAccessor->_rightController;
-        if (_didClickOnce && System::DateTime::get_Now() > _lastTriggerDownTime.AddSeconds(_timeBufferToDoubleClick))
+        if (!_panel) return;
+
+        bool leftDoubleClicked = _leftController && _leftTrigger.Update(_leftController->get_triggerValue());
+        bool rightDoubleClicked = _rightController && _rightTrigger.Update(_rightController->get_triggerValue());
+
+        if (!_panel->Visible())
         {
-            _didClickOnce = false;
-        }
-        else
-        {
-            if (controller->triggerValue >= _senstivityToClick && !_isClicking)
+            if (leftDoubleClicked)
             {
-                _isClicking = true;
-                if (_didClickOnce)
+                OpenOnHand(UnityEngine::XR::XRNode::LeftHand);
+            }
+            else if (rightDoubleClicked)
+            {
+                OpenOnHand(UnityEngine::XR::XRNode::RightHand);
+            }
+        }
+        else if ((_handTrack == UnityEngine::XR::XRNode::LeftHand && leftDoubleClicked) ||
+                 (_handTrack == UnityEngine::XR::XRNode::RightHand && rightDoubleClicked))
+        {
+            SetVisible(false);
+        }
+
+        if (_panel->Visible() && !Data::Private::Settings::lockedReplayUIMode)
+        {
+            if (auto* controller = ActiveController())
+            {
+                FollowController(controller);
+            }
+        }
+    }
+
+    void ImberUIPositionController::OpenOnHand(UnityEngine::XR::XRNode hand)
+    {
+        _handTrack = hand;
+        SetVisible(true);
+    }
+
+    void ImberUIPositionController::SetVisible(bool visible)
+    {
+        if (!_panel) return;
+        StopFollowCoroutine();
+        _leftTrigger.ResetClick();
+        _rightTrigger.ResetClick();
+        _panel->SetVisible(visible);
+        if (visible)
+        {
+            MarkOpened();
+            if (auto* controller = ActiveController())
+            {
+                if (_panel->get_isActiveAndEnabled())
                 {
-                    _didClickOnce = false;
-                    // DID DOUBLE CLICK HERE!!!
-                    _isActive = !_isActive;
-                    _imberScrubber->set_visibility(_isActive);
-                    _mainImberPanelView->set_visibility(_isActive);
-                    OpenedUI();
-                    _mainImberPanelView->StartCoroutine(custom_types::Helpers::CoroutineHelper::New(KillMe(controller)));
-                    if (!_isPaused)
-                    {
-                        _curve->enabled = !_isActive;
-                        _canvas->enabled = !_isActive;
-                        _menuWrapperTransform->gameObject->SetActive(_isActive);
-                        _menuControllerTransform->gameObject->SetActive(_isActive);
-                        _vrGraphicRaycaster->enabled = _isActive;
-                    }
+                    _followCoroutine = _panel->StartCoroutine(custom_types::Helpers::CoroutineHelper::New(FollowAfterLayout(controller)));
                 }
                 else
                 {
-                    _lastTriggerDownTime = System::DateTime::get_Now();
-                    _didClickOnce = true;
+                    FollowController(controller);
                 }
             }
-            else if (controller->triggerValue < _senstivityToClick && _isClicking)
+        }
+
+        if (!_isPaused)
+        {
+            ApplyMenuControllerState(visible);
+        }
+
+        VisibilityChanged.Invoke(visible);
+    }
+
+    void ImberUIPositionController::UpdateTrackingHand(UnityEngine::XR::XRNode node)
+    {
+        _handTrack = node;
+        _leftTrigger.ResetClick();
+        _rightTrigger.ResetClick();
+        if (_panel && _panel->Visible())
+        {
+            if (auto* controller = ActiveController())
             {
-                _isClicking = false;
+                FollowController(controller);
             }
         }
-        if (_isActive && !Settings::lockedReplayUIMode)
+    }
+
+    void ImberUIPositionController::SetControllerOffset(UnityEngine::Vector3 value)
+    {
+        if (_pauseMenuManagerTransform)
         {
-            SetUIPosition(controller);
-        }
-    }
-    custom_types::Helpers::Coroutine ImberUIPositionController::KillMe(VRController* controller)
-    {
-        for (int i = 0; i < 5; i++)
-        {
-            co_yield reinterpret_cast<System::Collections::IEnumerator*>(UnityEngine::WaitForEndOfFrame::New_ctor());
-        }
-
-        SetUIPosition(controller);
-        co_return;
-    }
-    void ImberUIPositionController::SetUIPosition(VRController* controller)
-    {
-        Vector3 viewOffset = _handTrack == XR::XRNode::LeftHand ? Vector3(0.25f, 0.25f, 0.25f) : Vector3(-0.25f, 0.25f, 0.25f);
-        Vector3 scrubberOffset = _handTrack == XR::XRNode::LeftHand ? Vector3(0.46f, -0.06f, 0.25f) : Vector3(-0.46f, -0.06f, 0.25f);
-
-        _mainImberPanelView->get_Transform()->SetLocalPositionAndRotation(controller->viewAnchorTransform->TransformPoint(viewOffset), controller->viewAnchorTransform->rotation);
-        _imberScrubber->get_transform()->SetLocalPositionAndRotation(controller->viewAnchorTransform->TransformPoint(scrubberOffset), controller->viewAnchorTransform->rotation);
-    }
-
-    void ImberUIPositionController::OpenedUI()
-    {
-        if (!Settings::hasOpenedReplayUI) {
-            auto replayPrompt = GameObject::Find("Replay Prompt");
-            if (replayPrompt) {
-                GameObject::Destroy(replayPrompt);
-            }
-            Settings::hasOpenedReplayUI = true;
-            Settings::SaveSettings();
+            _pauseMenuManagerTransform->set_position(value);
         }
     }
 
-    void ImberUIPositionController::UpdateTrackingHand(XR::XRNode handTrack)
+    void ImberUIPositionController::GamePause_didPauseEvent()
     {
-        _handTrack = handTrack;
+        _isPaused = true;
+        if (_menuWrapperTransform) _menuWrapperTransform->get_gameObject()->SetActive(false);
+        if (_curve) _curve->set_enabled(true);
+        if (_canvas) _canvas->set_enabled(true);
+        if (_menuWrapperTransform) _menuWrapperTransform->get_gameObject()->SetActive(true);
     }
 
-    void ImberUIPositionController::SetControllerOffset(Vector3 offset)
+    void ImberUIPositionController::GamePause_didResumeEvent()
     {
-        _controllerOffset = offset;
-        _pauseMenuManagerTransform->position = Vector3(_controllerOffset.x, _controllerOffset.y, _controllerOffset.z);
-    }
-
-    void ImberUIPositionController::SetActiveState(bool value)
-    {
-        _isActive = value;
+        _isPaused = false;
+        ApplyMenuControllerState(_panel && _panel->Visible());
     }
 
     void ImberUIPositionController::Dispose()
     {
-        _gamePause->___didResumeEvent -= _didResumeDelegate;
-        _gamePause->___didPauseEvent -= _didPauseDelegate;
+        StopFollowCoroutine();
+        if (_gamePause)
+        {
+            if (_didResumeDelegate) _gamePause->remove_didResumeEvent(_didResumeDelegate.ptr());
+            if (_didPauseDelegate) _gamePause->remove_didPauseEvent(_didPauseDelegate.ptr());
+        }
     }
-} // namespace ScoreSaber::ReplaySystem::UI
+
+    void ImberUIPositionController::ApplyMenuControllerState(bool panelVisible)
+    {
+        if (_curve) _curve->set_enabled(!panelVisible);
+        if (_canvas) _canvas->set_enabled(!panelVisible);
+        if (_menuWrapperTransform) _menuWrapperTransform->get_gameObject()->SetActive(panelVisible);
+        if (_menuControllerTransform) _menuControllerTransform->get_gameObject()->SetActive(panelVisible);
+        if (_vrGraphicRaycaster) _vrGraphicRaycaster->set_enabled(panelVisible);
+    }
+
+    void ImberUIPositionController::StopFollowCoroutine()
+    {
+        if (_followCoroutine && _panel)
+        {
+            _panel->StopCoroutine(_followCoroutine);
+        }
+        _followCoroutine = nullptr;
+    }
+
+    void ImberUIPositionController::FollowController(GlobalNamespace::VRController* controller)
+    {
+        if (!controller || !_panel) return;
+        auto* screenTransform = _panel->ScreenTransform();
+        if (!screenTransform) return;
+
+        UnityEngine::Vector3 offset = _handTrack == UnityEngine::XR::XRNode::LeftHand
+            ? UnityEngine::Vector3{0.3f, 0.2f, 0.25f}
+            : UnityEngine::Vector3{-0.3f, 0.2f, 0.25f};
+        auto ctrlTransform = controller->get_transform();
+        screenTransform->SetLocalPositionAndRotation(ctrlTransform->TransformPoint(offset), ctrlTransform->get_rotation());
+    }
+
+    void ImberUIPositionController::MarkOpened()
+    {
+        if (Data::Private::Settings::hasOpenedReplayUI) return;
+        Data::Private::Settings::hasOpenedReplayUI = true;
+        Data::Private::Settings::SaveSettings();
+    }
+
+    custom_types::Helpers::Coroutine ImberUIPositionController::FollowAfterLayout(GlobalNamespace::VRController* controller)
+    {
+        SafePtr<ImberUIPositionController> self(this);
+        SafePtrUnity<GlobalNamespace::VRController> ctrlSafe(controller);
+        for (int i = 0; i < 5; ++i)
+        {
+            co_yield reinterpret_cast<System::Collections::IEnumerator*>(UnityEngine::WaitForEndOfFrame::New_ctor());
+        }
+
+        if (!self) co_return;
+        self->_followCoroutine = nullptr;
+        if (self->_panel && self->_panel->Visible() && ctrlSafe)
+        {
+            self->FollowController(ctrlSafe.ptr());
+        }
+    }
+}

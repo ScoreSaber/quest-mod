@@ -1,0 +1,28 @@
+<bg>
+  <macro.ss-palette />
+  <ss-card pref-width='64' pref-height='28' pad='2' spacing='1' child-align='UpperCenter'>
+    <ss-row pref-width='60' pref-height='4.2' child-align='MiddleLeft' spacing='0.8'>
+      <image src='ScoreSaber.Resources.logo.png' preserve-aspect='true' pref-width='3' pref-height='3' />
+      <ss-row pref-width='41.2' pref-height='4.2' child-align='MiddleLeft'>
+        <text id='_titleText' text='' font-size='2.55' color='~foreground' align='CaplineLeft' overflow-mode='Ellipsis' word-wrapping='false' />
+      </ss-row>
+      <ss-button id='_moreButton' on-click='ToggleMore' text='···' font-size='2.9' text-align='Midline' radius='0.9' pref-width='4.2' pref-height='3.6' />
+      <ss-button id='_closeButton' on-click='Close' text='−' font-size='3.2' text-align='Midline' radius='0.9' pref-width='4.2' pref-height='3.6' />
+      <ss-button id='_exitButton' on-click='Exit' icon='ScoreSaber.Resources.icons.close.png' icon-size='1.9' radius='0.9' pref-width='4.2' pref-height='3.6' />
+    </ss-row>
+
+    <ss-row pref-width='60' pref-height='6.2' child-align='MiddleLeft' spacing='0.9'>
+      <ss-button id='_playButton' on-click='TogglePlay' icon='ScoreSaber.Resources.icons.pause.png' icon-size='2.6' radius='1' pref-width='7.8' pref-height='5.8' />
+      <ss-button id='_backButton' on-click='SeekBack' icon='ScoreSaber.Resources.icons.back.png' icon-size='2.2' radius='1' pref-width='5.2' pref-height='5.8' />
+      <ss-button id='_forwardButton' on-click='SeekForward' icon='ScoreSaber.Resources.icons.forward.png' icon-size='2.2' radius='1' pref-width='5.2' pref-height='5.8' />
+      <vertical pref-width='15.6' pref-height='5.8' child-expand-width='true' child-expand-height='false' child-align='MiddleLeft' spacing='0.2'>
+        <text id='_timeText' text='' font-size='2.7' color='~foreground' align='CaplineLeft' word-wrapping='false' />
+        <text id='_beatText' text='' font-size='2.25' color='~muted' align='CaplineLeft' word-wrapping='false' />
+      </vertical>
+      <ss-button id='_speedButton' on-click='ToggleSpeed' text='1.0×' font-size='2.6' icon='ScoreSaber.Resources.icons.caret-down.png' icon-size='1.5' radius='1' pref-width='10.4' pref-height='5.6' />
+      <ss-button id='_viewButton' on-click='ToggleView' text='Main' font-size='2.5' icon='ScoreSaber.Resources.icons.caret-down.png' icon-size='1.5' radius='1' pref-width='11.3' pref-height='5.6' />
+    </ss-row>
+
+    <stack id='_timelineHost' pref-width='60' pref-height='10.4' />
+  </ss-card>
+</bg>

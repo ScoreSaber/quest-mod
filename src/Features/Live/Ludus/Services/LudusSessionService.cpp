@@ -5,6 +5,7 @@
 #include "Features/Live/Compete/Packets/CompeteLudusCommandSession.hpp"
 #include "Features/Live/Compete/Packets/CompeteLudusPacketDispatcher.hpp"
 #include "Features/Live/Compete/Packets/Handlers/LoadSongCommandHandler.hpp"
+#include "Features/Live/Ludus/Services/LiveChatLinkService.hpp"
 #include "Features/Live/Ludus/Services/LudusInstalledMods.hpp"
 #include "Features/Live/Ludus/Services/LudusSessionPacketContext.hpp"
 #include "Utils/AsyncUtils.hpp"
@@ -16,7 +17,6 @@
 #include <cmath>
 #include <exception>
 #include <limits>
-#include <regex>
 #include <stdexcept>
 
 DEFINE_TYPE(ScoreSaber::Features::Live::Ludus::Services, LudusSessionService);
@@ -254,12 +254,6 @@ namespace ScoreSaber::Features::Live::Ludus::Services
     {
         auto info = _gameSessionService->GetLocalPlayerInfo();
         return info ? info->authType : -1;
-    }
-
-    std::vector<V1::LiveRoomViewerState> LudusSessionService::CurrentViewers() const
-    {
-        std::lock_guard lock(_stateLock);
-        return _currentViewers;
     }
 
     int LudusSessionService::CurrentViewerCount() const
@@ -1165,43 +1159,8 @@ namespace ScoreSaber::Features::Live::Ludus::Services
     std::string LudusSessionService::LocalPlayerDisplayName() const
     {
         auto info = _gameSessionService->GetLocalPlayerInfo();
-        std::string name = CleanDisplayName(info ? info->playerName : "");
+        std::string name = LiveChatLinkService::StripDisplayMarkup(info ? info->playerName : "");
         return name.empty() ? "Player" : name;
-    }
-
-    std::string LudusSessionService::CleanDisplayName(const std::string& value)
-    {
-        if (value.empty())
-        {
-            return "";
-        }
-
-        static const std::regex markupTagPattern("<[^>\r\n]{1,128}>");
-        std::string stripped = std::regex_replace(value, markupTagPattern, "");
-
-        std::string result;
-        size_t i = 0;
-        while (i < stripped.size())
-        {
-            while (i < stripped.size() && IsSpace(stripped[i]))
-            {
-                i++;
-            }
-            size_t start = i;
-            while (i < stripped.size() && !IsSpace(stripped[i]))
-            {
-                i++;
-            }
-            if (i > start)
-            {
-                if (!result.empty())
-                {
-                    result += ' ';
-                }
-                result.append(stripped, start, i - start);
-            }
-        }
-        return result;
     }
 
     V1::LivePlayerPlatform LudusSessionService::LocalPlatform() const

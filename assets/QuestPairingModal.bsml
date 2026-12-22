@@ -1,25 +1,53 @@
-<bg horizontal-fit="PreferredSize" vertical-fit="PreferredSize">
-  <vertical horizontal-fit="PreferredSize" vertical-fit="PreferredSize" spacing="1" pad="2" child-align="MiddleCenter">
-    <text text="Pair ScoreSaber Account" align="Center" font-size="4" pref-width="72" pref-height="5" />
-    <text text="Sign in at scoresaber.com/quest/pair on your phone or PC, then enter the code it shows." align="Center" font-size="2.7" word-wrapping="true" pref-width="72" pref-height="8" />
+<modal id='modal' click-off-closes='true' size-delta-x='68' size-delta-y='58'>
+  <macro.ss-palette />
+  <ss-col pref-width='68' pref-height='58' pad='3' spacing='1.4' child-align='UpperCenter'>
+    <ss-row pref-width='62' pref-height='5.4' child-align='MiddleLeft' spacing='1.2'>
+      <image src='ScoreSaber.Resources.logo.png' preserve-aspect='true' pref-width='4.4' pref-height='4.4' />
+      <text text='Sign in to ScoreSaber' font-size='4.2' bold='true' color='~foreground' align='CaplineLeft' word-wrapping='false' ss-pref-width='50' ss-pref-height='5' />
+      <ss-button id='_closeButton' on-click='Close' hover-hint='Close' icon='ScoreSaber.Resources.icons.close.png' icon-size='2.4' pref-width='5' pref-height='5' />
+    </ss-row>
 
-    <horizontal bg="round-rect-panel" bg-color="#00B8FF22" horizontal-fit="PreferredSize" pref-width="60" pref-height="10">
-      <text id="codeText" text="------------" align="Center" font-size="5" pref-width="56" pref-height="8" overflow-mode="Ellipsis" />
-    </horizontal>
+    <ss-separator pref-width='62' />
 
-    <horizontal horizontal-fit="PreferredSize" vertical-fit="PreferredSize" spacing="2">
-      <button text="Enter Code" click-event="open-pairing-keyboard" pref-width="24" pref-height="8" />
-      <button text="Paste" on-click="PasteCode" pref-width="16" pref-height="8" />
-      <button text="Pair" on-click="SubmitCode" pref-width="16" pref-height="8" />
-    </horizontal>
+    <ss-col pref-width='62' pref-height='10.5' child-align='MiddleCenter' spacing='1.0'>
+      <text text='1. GET A PAIRING CODE' font-size='2.2' bold='true' color='~primary' align='Center' word-wrapping='false' ss-pref-width='62' ss-pref-height='2.8' />
+      <ss-row pref-width='62' pref-height='5.4' child-align='MiddleCenter' spacing='1.6'>
+        <ss-pill>
+          <text text='scoresaber.com/quest/pair' font-size='2.4' bold='true' color='~primary' align='Capline' word-wrapping='false' />
+        </ss-pill>
+        <ss-button id='_openBrowserButton' on-click='OpenPairingPage' hover-hint='Open pairing page in Quest Browser' icon='ScoreSaber.Resources.icons.external-link.png' text='Open in Browser' font-size='2.5' pref-width='26' pref-height='5.2' />
+      </ss-row>
+    </ss-col>
 
-    <horizontal horizontal-fit="PreferredSize" vertical-fit="PreferredSize" spacing="2">
-      <button text="Open Pairing Page" on-click="OpenPairingPage" pref-width="36" pref-height="8" />
-      <button text="Close" on-click="Close" pref-width="16" pref-height="8" />
-    </horizontal>
+    <ss-separator pref-width='62' />
 
-    <text id="statusText" text="" align="Center" font-size="2.6" pref-width="72" pref-height="10" word-wrapping="true" />
-  </vertical>
+    <ss-col pref-width='62' pref-height='34' child-align='UpperCenter' spacing='1.3'>
+      <text text='2. ENTER YOUR 12-CHARACTER CODE' font-size='2.2' bold='true' color='~primary' align='Center' word-wrapping='false' ss-pref-width='62' ss-pref-height='2.8' />
 
-  <modal-keyboard id="pairingKeyboard" show-event="open-pairing-keyboard" click-off-closes="true" value="pairingCode" on-enter="CodeEntered" clear-on-open="false" />
-</bg>
+      <stack pref-width='58' pref-height='9.6'>
+        <image ss-shape='outlined' ss-radius='1.4' image-color='~surface' pref-width='58' pref-height='9.6' />
+        <text id='_codeDisplayText' text='' font-size='4.4' bold='true' align='Center' word-wrapping='false' ss-pref-width='56' ss-pref-height='8' />
+      </stack>
+
+      <ss-row pref-width='58' pref-height='3.2' child-align='MiddleLeft' spacing='1'>
+        <text id='_countText' text='0 / 12' font-size='2.3' bold='true' color='~muted' align='Left' word-wrapping='false' ss-pref-width='10' ss-pref-height='3.2' />
+        <text id='_hintText' text='No 0, 1, I, or O in pairing codes' font-size='2.2' color='~muted' align='Right' word-wrapping='false' ss-pref-width='47' ss-pref-height='3.2' />
+      </ss-row>
+
+      <ss-row pref-width='58' pref-height='5.6' child-align='MiddleCenter' spacing='1.4'>
+        <ss-button id='_typeButton' on-click='OpenKeyboard' hover-hint='Type pairing code' text='Type Code' font-size='2.6' pref-width='22' pref-height='5.6' />
+        <ss-button id='_pasteButton' on-click='PasteCode' hover-hint='Paste from clipboard' text='Paste' font-size='2.6' pref-width='16' pref-height='5.6' />
+        <ss-button id='_clearButton' active='false' on-click='ClearCode' hover-hint='Clear code' text='Clear' font-size='2.6' pref-width='14' pref-height='5.6' />
+      </ss-row>
+
+      <ss-button id='_signInButton' on-click='SubmitCode' hover-hint='Connect this headset to ScoreSaber' text='Sign In' variant='filled' font-size='3' text-color='#090A10' pref-width='58' pref-height='6.2' />
+
+      <ss-row pref-width='58' pref-height='5.0' child-align='MiddleCenter' spacing='1.2'>
+        <loading-indicator id='_spinner' active='false' preserve-aspect='true' pref-width='3.4' pref-height='3.4' />
+        <text id='_statusText' text='' font-size='2.3' color='~muted' align='Center' word-wrapping='true' ss-pref-width='53' ss-pref-height='5' />
+      </ss-row>
+    </ss-col>
+  </ss-col>
+
+  <modal-keyboard id='pairingKeyboard' show-event='open-pairing-keyboard' click-off-closes='true' value='pairingCode' on-enter='CodeEntered' clear-on-open='false' />
+</modal>

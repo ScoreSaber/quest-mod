@@ -1,4 +1,5 @@
 #pragma once
+#include <beatsaber-hook/shared/listw.hpp>
 
 #include "Features/Live/Compete/Domain/CompeteTournament.hpp"
 #include "Utils/Event.hpp"

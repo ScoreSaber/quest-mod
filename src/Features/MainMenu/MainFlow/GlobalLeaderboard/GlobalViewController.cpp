@@ -1,276 +1,447 @@
+#include "Utils/SafePtr.hpp"
 #include "Features/MainMenu/MainFlow/GlobalLeaderboard/GlobalViewController.hpp"
 
-#include "Features/MainMenu/MainFlow/GlobalLeaderboard/GlobalLeaderboardTableCell.hpp"
-#include "Features/MainMenu/MainFlow/GlobalLeaderboard/GlobalLeaderboardTableData.hpp"
-#include <HMUI/TableView.hpp>
+#include "Core/Api/ScoreSaberUrls.hpp"
+#include "Core/Presentation/SegmentedTabs.hpp"
+#include "Features/Leaderboards/UI/LeaderboardPresentation.hpp"
+#include "Features/Leaderboards/UI/UIElements.hpp"
+#include "Features/MainMenu/MainFlow/GlobalLeaderboard/RankingsRowView.hpp"
+#include "Utils/AsyncUtils.hpp"
+#include "assets.hpp"
+#include "logging.hpp"
 
-#include "Sprites.hpp"
+#include <HMUI/TableViewSelectionType.hpp>
 #include <UnityEngine/Application.hpp>
-#include <UnityEngine/RectOffset.hpp>
-#include <UnityEngine/RectTransform.hpp>
-#include <UnityEngine/Resources.hpp>
-#include <UnityEngine/Sprite.hpp>
-#include <UnityEngine/SpriteMeshType.hpp>
-#include <UnityEngine/Texture2D.hpp>
-#include <UnityEngine/UI/LayoutElement.hpp>
-#include <UnityEngine/UI/ContentSizeFitter.hpp>
-#include <bsml/shared/BSML-Lite.hpp>
-#include "Utils/UIUtils.hpp"
-#include "Utils/StrippedMethods.hpp"
+#include <UnityEngine/GameObject.hpp>
+#include <bsml/shared/BSML.hpp>
+#include <fmt/format.h>
+
+#include <algorithm>
+#include <cctype>
 
 DEFINE_TYPE(ScoreSaber::UI::ViewControllers, GlobalViewController);
 
-using namespace ScoreSaber::CustomTypes::Components;
-using namespace TMPro;
-using namespace UnityEngine;
-using namespace UnityEngine::UI;
-using namespace BSML;
-using namespace BSML::Lite;
-
-custom_types::Helpers::Coroutine WaitForInit(
-    SafePtrUnity<ScoreSaber::CustomTypes::Components::GlobalLeaderboardTableData>
-        leaderboard,
-    std::function<void()> callback)
-{
-    while (!leaderboard->initialized)
-    {
-        co_yield nullptr;
-    }
-    callback();
-    co_return;
-}
-
-#define SetPreferredSize(identifier, width, height)                                         \
-    auto layout##identifier = identifier->gameObject->GetComponent<LayoutElement*>(); \
-    if (!layout##identifier)                                                                \
-        layout##identifier = identifier->gameObject->AddComponent<LayoutElement*>();  \
-    layout##identifier->preferredWidth = width;                                          \
-    layout##identifier->preferredHeight = height
-
 namespace ScoreSaber::UI::ViewControllers
 {
+    using namespace ScoreSaber::Features::Leaderboards::UI;
+    using ScoreSaber::Features::MainMenu::MainFlow::GlobalLeaderboard::RankingsRowView;
+    using ScoreSaber::Data::GlobalPlayerScope;
+
+    namespace
+    {
+        constexpr GlobalPlayerScope Scopes[] = {
+            GlobalPlayerScope::Global,
+            GlobalPlayerScope::AroundPlayer,
+            GlobalPlayerScope::Friends,
+            GlobalPlayerScope::Country
+        };
+        const std::vector<std::string> ScopeLabels = {"Global", "Around you", "Friends", "Country"};
+        const UnityEngine::Vector2 RevealFromBelow{0.0f, -1.6f};
+
+        std::string Trim(std::string value)
+        {
+            while (!value.empty() && std::isspace(static_cast<unsigned char>(value.front()))) value.erase(value.begin());
+            while (!value.empty() && std::isspace(static_cast<unsigned char>(value.back()))) value.pop_back();
+            return value;
+        }
+    }
+
+    void GlobalViewController::ctor()
+    {
+        INVOKE_CTOR();
+    }
+
+    void GlobalViewController::Construct(
+        Features::Players::Services::GlobalPlayerQueryService* globalPlayerQueryService,
+        Features::Players::Services::GameSessionService* gameSessionService,
+        Core::Configuration::SettingsService* settings,
+        Core::Presentation::ScoreSaberUIMaterials* materials,
+        Core::Presentation::RemoteImageService* remoteImageService,
+        Core::Presentation::UIAnimator* animator,
+        Features::Realms::RealmSelection* realms)
+    {
+        _globalPlayerQueryService = globalPlayerQueryService;
+        _gameSessionService = gameSessionService;
+        _settings = settings;
+        _materials = materials;
+        _remoteImageService = remoteImageService;
+        _animator = animator;
+        _realms = realms;
+        if (_realms)
+        {
+            SafePtrUnity<GlobalViewController> self(this);
+            _realmChangedToken = _realms->Changed.Add([self]() {
+                if (self) self->HandleRealmChanged();
+            });
+        }
+    }
+
+    StringW GlobalViewController::get_searchQuery() { return StringW(_searchQuery); }
+    void GlobalViewController::set_searchQuery(StringW) {}
+
     void GlobalViewController::DidActivate(bool firstActivation, bool addedToHierarchy, bool screenSystemEnabling)
     {
         if (firstActivation)
         {
-            VerticalLayoutGroup* vertical = CreateVerticalLayoutGroup(transform);
-            vertical->spacing = 2.0f;
-            vertical->childControlHeight = false;
-            vertical->childAlignment = TextAnchor::MiddleCenter;
+            _parser = BSML::parse_and_construct(IncludedAssets::GlobalViewController_bsml, get_transform(), this);
 
-            ContentSizeFitter* verticalFitter = vertical->GetComponent<ContentSizeFitter*>();
-            verticalFitter->horizontalFit = ContentSizeFitter::FitMode::PreferredSize;
-            verticalFitter->verticalFit = ContentSizeFitter::FitMode::PreferredSize;
+            Core::Presentation::SegmentedTabs::Configure(_filterSegments, ScopeLabels, 3.1f, 74.0f, 5.2f);
+            Core::Presentation::SegmentedTabs::AttachSearch(_filterSegments, _searchButton, _clearSearchButton);
+            RankingsRowView::CreateHeader(_columnHeader);
 
-            LayoutElement* verticalElement = vertical->GetComponent<LayoutElement*>();
-            verticalElement->preferredWidth = 120.0f;
+            if (_rankingsList)
+            {
+                _tableView = _rankingsList->tableView;
+                _tableSource = RecycledRowTableSource::Create(
+                    "ScoreSaberRankingsRow",
+                    RankingsRowView::RowHeight,
+                    [this]() -> int32_t { return static_cast<int32_t>(_items.size()); },
+                    [this](UnityEngine::GameObject* go) -> RecycledRowHandle {
+                        auto* row = go->AddComponent<RankingsRowView*>();
+                        row->Initialize(_remoteImageService, _materials, [this](const Data::Player& player) {
+                            ShowProfile(player.id);
+                        }, _animator);
+                        return {row, row->Content, [row]() { row->ClearRow(); }};
+                    },
+                    [this](UnityEngine::MonoBehaviour* baseRow, int32_t idx) {
+                        if (idx < 0 || static_cast<size_t>(idx) >= _items.size()) return;
+                        auto* row = reinterpret_cast<RankingsRowView*>(baseRow);
+                        std::string localId = _gameSessionService ? _gameSessionService->GetLocalPlayerId() : "";
+                        const auto& item = _items[idx];
+                        row->Bind(item.player, item.rankText, !localId.empty() && item.player.id == localId);
+                    });
 
-            auto headerHorizontal = CreateHorizontalLayoutGroup(vertical->transform);
-            SetPreferredSize(headerHorizontal, 120.0f, -1);
-            headerHorizontal->childControlHeight = true;
-            auto textHorizontal = CreateHorizontalLayoutGroup(headerHorizontal->transform);
-            textHorizontal->childForceExpandWidth = false;
-            textHorizontal->childAlignment = TextAnchor::MiddleCenter;
-            SetPreferredSize(textHorizontal, 80.0f, -1);
-            textHorizontal->rectTransform->sizeDelta = Vector2(-40.0f, 0.0f);
-            auto headerText = CreateClickableText(textHorizontal->transform, u"Global Leaderboards", Vector2(0.0f, 0.0f), Vector2(0.0f, 0.0f), []() { StrippedMethods::UnityEngine::Application::OpenURL("https://scoresaber.com/rankings"); });
+                if (_tableView)
+                {
+                    _tableView->set_selectionType(HMUI::TableViewSelectionType::None);
+                    _tableView->SetDataSource(reinterpret_cast<HMUI::TableView::IDataSource*>(_tableSource), true);
+                }
+            }
 
-            headerText->alignment = TMPro::TextAlignmentOptions::Center;
-            headerText->fontSize = 7.0f;
+            _profileDetailView = Features::Players::Profile::ProfileDetailView::Create(get_transform());
+            if (_profileDetailView)
+            {
+                _scoresSelectedToken = _profileDetailView->ScoresSelected.Add([this](const std::string& playerId) {
+                    PlayerScoresSelected.Invoke(playerId);
+                });
+            }
 
-            auto infoButton = CreateUIButton(headerHorizontal->transform, " ?", Vector2(114.0f, -5.0f), Vector2(10.0f, 8.5f), std::bind(&GlobalViewController::OpenMoreInfoModal, this));
-
-            auto layoutinfoButton = infoButton->GetComponent<LayoutElement*>();
-            layoutinfoButton->ignoreLayout = true;
-            auto textObject = infoButton->GetComponentInChildren<TMPro::TextMeshProUGUI*>();
-            textObject->alignment = TMPro::TextAlignmentOptions::Left;
-
-            auto headerBG = headerHorizontal->gameObject->AddComponent<Backgroundable*>();
-            headerBG->ApplyBackground("round-rect-panel");
-            headerBG->ApplyAlpha(0.5f);
-            auto headerImageView = headerBG->gameObject->GetComponentInChildren<HMUI::ImageView*>();
-            headerImageView->_skew = 0.18f;
-
-            HorizontalLayoutGroup* globalHost = CreateHorizontalLayoutGroup(vertical->transform);
-            globalHost->spacing = 1.0f;
-
-            ContentSizeFitter* globalHostFitter = globalHost->GetComponent<ContentSizeFitter*>();
-            globalHostFitter->horizontalFit = ContentSizeFitter::FitMode::PreferredSize;
-            globalHostFitter->verticalFit = ContentSizeFitter::FitMode::PreferredSize;
-
-            LayoutElement* globalHostElement = globalHost->GetComponent<LayoutElement*>();
-            globalHostElement->preferredWidth = 120.0f;
-
-            VerticalLayoutGroup* scoreScopesHost = CreateVerticalLayoutGroup(globalHost->transform);
-
-            LayoutElement* scoreScopesHostElement = scoreScopesHost->GetComponent<LayoutElement*>();
-            scoreScopesHostElement->preferredWidth = 9.0f;
-            
-            auto _pageUpButton = CreateUIButton(scoreScopesHost->transform, "", "SettingsButton", Vector2(0.0f, 25.0f), Vector2(9.0f, 9.0f), std::bind(&GlobalViewController::UpButtonWasPressed, this));
-            SetButtonSprites(_pageUpButton, Base64ToSprite(carat_up_inactive_base64), Base64ToSprite(carat_up_base64));
-            auto upRectTransform = _pageUpButton->transform->GetChild(0).cast<RectTransform>();
-            upRectTransform->sizeDelta = {9.0f, 9.0f};
-
-            VerticalLayoutGroup* scoreScopes = CreateVerticalLayoutGroup(scoreScopesHost->transform);
-
-            RectOffset* scoreScopesPad = scoreScopes->padding;
-            scoreScopesPad->bottom = 1;
-            scoreScopesPad->left = 1;
-            scoreScopesPad->right = 1;
-            scoreScopesPad->top = 1;
-
-            LayoutElement* scoreScopesElement = scoreScopes->GetComponent<LayoutElement*>();
-            scoreScopesElement->preferredWidth = 9.0f;
-            scoreScopesElement->preferredHeight = 40.0f;
-
-            Backgroundable* background = scoreScopes->gameObject->AddComponent<Backgroundable*>();
-            background->ApplyBackground("round-rect-panel");
-            background->ApplyAlpha(1.0f);
-
-            VerticalLayoutGroup* imagesGroup = CreateVerticalLayoutGroup(scoreScopes->transform);
-
-            LayoutElement* imagesGroupElement = imagesGroup->GetComponent<LayoutElement*>();
-            imagesGroupElement->preferredWidth = 4.0f;
-            imagesGroupElement->preferredHeight = 20.0f;
-            imagesGroup->spacing = 2;
-            auto countrySprite = Base64ToSprite(country_base64);
-            auto globalSprite = Base64ToSprite(global_base64);
-            auto playerSprite = Base64ToSprite(player_base64);
-            auto friendsSprite = Base64ToSprite(friends_base64);
-
-            auto globalButton = CreateClickableImage(imagesGroup->transform,
-                                                     globalSprite,
-                                                     std::bind(&GlobalViewController::FilterWasClicked, this, ScoreSaber::CustomTypes::Components::GlobalLeaderboardTableData::LeaderboardType::Global),
-                                                     {0.0f, 0.0f},
-                                                     {4.0f, 4.0f});
-            globalButton->preserveAspect = true;
-            auto aroundYouButton = CreateClickableImage(imagesGroup->transform,
-                                                        playerSprite, std::bind(&GlobalViewController::FilterWasClicked, this, ScoreSaber::CustomTypes::Components::GlobalLeaderboardTableData::LeaderboardType::AroundYou),
-                                                        {0.0f, 0.0f},
-                                                        {4.0f, 4.0f});
-            aroundYouButton->preserveAspect = true;
-            auto friendsButton = CreateClickableImage(imagesGroup->transform,
-                                                      friendsSprite,
-                                                      std::bind(&GlobalViewController::FilterWasClicked, this, ScoreSaber::CustomTypes::Components::GlobalLeaderboardTableData::LeaderboardType::Friends),
-                                                      {0.0f, 0.0f},
-                                                      {4.0f, 4.0f});
-            friendsButton->preserveAspect = true;
-            auto countryButton = CreateClickableImage(imagesGroup->transform,
-                                                      countrySprite,
-                                                      std::bind(&GlobalViewController::FilterWasClicked, this, ScoreSaber::CustomTypes::Components::GlobalLeaderboardTableData::LeaderboardType::Country),
-                                                      {0.0f, 0.0f},
-                                                      {4.0f, 4.0f});
-            countryButton->preserveAspect = true;
-
-            auto _pageDownButton = CreateUIButton(scoreScopesHost->transform, "", "SettingsButton", Vector2(0.0f, -25.0f), Vector2(9.0f, 9.0f), std::bind(&GlobalViewController::DownButtonWasPressed, this));
-            SetButtonSprites(_pageDownButton, Base64ToSprite(carat_down_inactive_base64), Base64ToSprite(carat_down_base64));
-            auto downRectTransform = _pageDownButton->transform->GetChild(0).cast<RectTransform>();
-            downRectTransform->sizeDelta = {9.0f, 9.0f};
-
-            VerticalLayoutGroup* globalVerticalHost = CreateVerticalLayoutGroup(globalHost->transform);
-
-            VerticalLayoutGroup* playersHost = CreateVerticalLayoutGroup(globalVerticalHost->transform);
-
-            auto loadingVertical = CreateVerticalLayoutGroup(transform);
-            SetPreferredSize(loadingVertical, 10, 10);
-            layoutloadingVertical->ignoreLayout = true;
-            loadingVertical->rectTransform->anchoredPosition = playersHost->rectTransform->anchoredPosition;
-            auto loadingHorizontal = CreateHorizontalLayoutGroup(loadingVertical->transform);
-            SetPreferredSize(loadingHorizontal, 10, 10);
-
-            loadingIndicator = UIUtils::CreateLoadingIndicator(loadingHorizontal->transform);
-            auto loadingIndicatorLayout = loadingIndicator->GetComponent<LayoutElement*>();
-            auto loadingIndicatorRectTransform = loadingIndicator->transform.cast<RectTransform>();
-
-            playersHost->padding = RectOffset::New_ctor(2, 2, 2, 2);
-
-            Backgroundable* playersHostBg = playersHost->gameObject->AddComponent<Backgroundable*>();
-            playersHostBg->ApplyBackground("round-rect-panel");
-            playersHostBg->ApplyAlpha(1.0f);
-
-            LayoutElement* playersHostElement = playersHost->GetComponent<LayoutElement*>();
-            playersHostElement->preferredWidth = 105.0f;
-            playersHostElement->preferredHeight = 60.0f;
-
-            auto sizeDelta = Vector2(105.0f, 60.0f);
-            auto anchoredPosition = Vector2(0.0f, 0.0f);
-            playersHost->rectTransform->sizeDelta = sizeDelta;
-            playersHost->rectTransform->anchoredPosition = anchoredPosition;
-            playersHost->childForceExpandHeight = false;
-            playersHost->childControlHeight = false;
-            playersHost->childScaleHeight = false;
-
-            leaderboardList = CreateCustomSourceList<ScoreSaber::CustomTypes::Components::GlobalLeaderboardTableData*>(playersHost->transform, Vector2(sizeDelta.x, sizeDelta.y), nullptr);
-            leaderboardList->globalViewController = this;
-            leaderboardList->StartRefresh();
-
-            playerProfileModal = ::ScoreSaber::UI::Other::PlayerProfileModal::Create(transform);
-            leaderboardList->playerProfileModal = playerProfileModal;
+            _pendingRefresh = false;
+            ApplyScope();
+            UpdateSearchUi();
+            Refresh(RevealFromBelow);
+            return;
         }
-    }
 
-    void GlobalViewController::set_loading(bool value)
-    {
-        loadingIndicator->SetActive(value);
-    }
-
-    void GlobalViewController::UpButtonWasPressed()
-    {
-        leaderboardList->UpButtonWasPressed();
-    }
-
-    void GlobalViewController::DownButtonWasPressed()
-    {
-        leaderboardList->DownButtonWasPressed();
-    }
-
-    void GlobalViewController::OpenMoreInfoModal()
-    {
-        if (!moreInfoModal)
+        if (_pendingRefresh)
         {
-            // make it
-            moreInfoModal = CreateModal(transform, Vector2(84.0f, 64.0f), nullptr, true);
-            auto textVertical = CreateVerticalLayoutGroup(moreInfoModal->transform);
-            textVertical->spacing = 1.0f;
-            textVertical->padding = RectOffset::New_ctor(2, 2, 2, 2);
-            auto h1 = CreateText(textVertical->transform, "What is <color=#6772E5>PP</color>?", FontStyles::Normal);
-            h1->alignment = TMPro::TextAlignmentOptions::TopLeft;
-            h1->fontSize = 4.0f;
-            auto t1 = CreateText(textVertical->transform, "Performance Points (<color=#6772E5>PP</color>) are earned through playing ranked maps. Harder maps and higher\n"
-                                                                "scores will increase the amount of <color=#6772E5>PP</color> you receive from beating a map. Performance Points\n"
-                                                                "determine your rank on the ScoreSaber global leaderboards, the more <color=#6772E5>PP</color> you have the higher\n"
-                                                                "your rank will be.",
-                                                                FontStyles::Normal);
-            t1->alignment = TMPro::TextAlignmentOptions::TopLeft;
-            t1->fontSize = 2.5f;
-            t1->enableWordWrapping = true;
-            t1->rectTransform->sizeDelta = {0, 0};
-            Object::Destroy(t1->GetComponent<LayoutElement*>());
-            auto h2 = CreateText(textVertical->transform, "How Does Ranking Work?", FontStyles::Normal);
-            h2->alignment = TMPro::TextAlignmentOptions::TopLeft;
-            h2->fontSize = 4.0f;
-            auto t2 = CreateText(textVertical->transform, "Ranked maps are maps passed through a ranking system that judges maps to make sure they\n"
-                                                                "are objectively fair. The Ranking Team votes based on the Ranking Criteria, a document that\n"
-                                                                "goes over the rules a map must follow to be ranked. The Quality Assurance Team votes to\n"
-                                                                "either speed up or slow down maps in queue based on whether the map meets their quality\n"
-                                                                "standards, however they cannot fully block a map that meets the criteria from being ranked.",
-                                                                FontStyles::Normal);
-            t2->alignment = TMPro::TextAlignmentOptions::TopLeft;
-            t2->fontSize = 2.5f;
-            t2->enableWordWrapping = true;
-            t2->rectTransform->sizeDelta = {0, 0};
-            Object::Destroy(t2->GetComponent<LayoutElement*>());
-
-            auto buttonHorizontal = CreateHorizontalLayoutGroup(textVertical->transform);
-            auto dismiss = CreateUIButton(buttonHorizontal->transform, "Dismiss", [this]() { moreInfoModal->Hide(true, nullptr); });
-
-            auto moreInfo = CreateUIButton(buttonHorizontal->transform, "More Info", []() { StrippedMethods::UnityEngine::Application::OpenURL("https://wiki.scoresaber.com/ranking-system.html"); });
+            _pendingRefresh = false;
+            ApplyScope();
+            UpdateSearchUi();
+            Refresh(RevealFromBelow);
         }
-        moreInfoModal->Show(true, true, nullptr);
+        else if (_status == ListStatus::Loading || _status == ListStatus::Error)
+        {
+            Refresh(RevealFromBelow);
+        }
     }
 
-    void GlobalViewController::FilterWasClicked(ScoreSaber::CustomTypes::Components::GlobalLeaderboardTableData::LeaderboardType type)
+    void GlobalViewController::DidDeactivate(bool, bool)
     {
-        leaderboardList->set_LeaderboardType(type);
+        ++_refreshGen;
+        if (_realmSwitcher) _realmSwitcher->Hide(false);
+        UIElements::HideModalImmediate(_faqModal);
+        if (_searchKeyboard) UIElements::HideModalImmediate(_searchKeyboard->modalView);
+        if (_profileDetailView) _profileDetailView->Hide(false);
     }
-} // namespace ScoreSaber::UI::ViewControllers
+
+    void GlobalViewController::OnDestroy()
+    {
+        ++_refreshGen;
+        if (_realms && _realmChangedToken != 0)
+        {
+            _realms->Changed.Remove(_realmChangedToken);
+            _realmChangedToken = 0;
+        }
+        if (_profileDetailView && _scoresSelectedToken != 0)
+        {
+            _profileDetailView->ScoresSelected.Remove(_scoresSelectedToken);
+            _scoresSelectedToken = 0;
+        }
+    }
+
+    void GlobalViewController::HandleRealmChanged()
+    {
+        _page = 1;
+        if (_profileDetailView) _profileDetailView->Hide(false);
+        if (get_isActivated())
+        {
+            Refresh(RevealFromBelow);
+        }
+        else
+        {
+            _pendingRefresh = true;
+        }
+    }
+
+    void GlobalViewController::Prepare(GlobalPlayerScope scope, int page)
+    {
+        _scope = scope == GlobalPlayerScope::Country ? LocationScope() : scope;
+        _searchQuery.clear();
+        _page = std::max(1, page);
+        if (!_tableSource) return;
+
+        ApplyScope();
+        UpdateSearchUi();
+        if (get_isActivated())
+        {
+            _pendingRefresh = false;
+            Refresh(RevealFromBelow);
+        }
+        else
+        {
+            _pendingRefresh = true;
+        }
+    }
+
+    void GlobalViewController::FilterSelected(HMUI::SegmentedControl*, int index)
+    {
+        if (index >= 0 && index < static_cast<int>(std::size(Scopes)))
+        {
+            SelectScope(Scopes[index]);
+        }
+    }
+
+    void GlobalViewController::SelectScope(GlobalPlayerScope scope)
+    {
+        if (scope == GlobalPlayerScope::Country)
+        {
+            scope = LocationScope();
+        }
+        if (scope == _scope) return;
+
+        _scope = scope;
+        if (_scope == GlobalPlayerScope::AroundPlayer && !_searchQuery.empty())
+        {
+            _searchQuery.clear();
+            UpdateSearchUi();
+        }
+        _page = 1;
+        ApplyScope();
+        Refresh(RevealFromBelow);
+    }
+
+    void GlobalViewController::ApplyScope()
+    {
+        if (!_filterSegments) return;
+        GlobalPlayerScope scope = _scope == GlobalPlayerScope::Region ? GlobalPlayerScope::Country : _scope;
+        int index = -1;
+        for (int i = 0; i < static_cast<int>(std::size(Scopes)); ++i)
+        {
+            if (Scopes[i] == scope)
+            {
+                index = i;
+                break;
+            }
+        }
+        if (index >= 0 && _filterSegments->_cells && index < _filterSegments->_cells->get_Count())
+        {
+            _filterSegments->SelectCellWithNumber(index);
+        }
+    }
+
+    void GlobalViewController::ApplySearch(std::string value)
+    {
+        std::string normalized = Trim(std::move(value));
+        if (normalized == _searchQuery) return;
+
+        _searchQuery = std::move(normalized);
+        if (!_searchQuery.empty() && _scope == GlobalPlayerScope::AroundPlayer)
+        {
+            _scope = GlobalPlayerScope::Global;
+            ApplyScope();
+        }
+        _page = 1;
+        UpdateSearchUi();
+        Refresh(RevealFromBelow);
+    }
+
+    void GlobalViewController::UpdateSearchUi()
+    {
+        bool hasSearch = !_searchQuery.empty();
+        if (_clearSearchButton) _clearSearchButton->get_gameObject()->SetActive(hasSearch);
+        if (_searchButton)
+        {
+            std::string label = !hasSearch ? "Search" : (_searchQuery.size() > 11 ? _searchQuery.substr(0, 10) + "\xE2\x80\xA6" : _searchQuery);
+            _searchButton->ApplyText(label);
+        }
+        Core::Presentation::SegmentedTabs::UpdateSearch(_searchButton, _clearSearchButton, hasSearch);
+    }
+
+    void GlobalViewController::OpenSearch()
+    {
+        UIElements::HideModalImmediate(_faqModal);
+        if (_searchKeyboard)
+        {
+            _searchKeyboard->SetText(StringW(_searchQuery));
+            UIElements::ShowModal(_searchKeyboard->modalView);
+        }
+    }
+
+    void GlobalViewController::SearchEntered(StringW value)
+    {
+        ApplySearch(value ? static_cast<std::string>(value) : "");
+    }
+
+    void GlobalViewController::ClearSearch()
+    {
+        ApplySearch("");
+    }
+
+    void GlobalViewController::ShowFaq()
+    {
+        if (_searchKeyboard) UIElements::HideModalImmediate(_searchKeyboard->modalView);
+        UIElements::ShowModal(_faqModal);
+    }
+
+    void GlobalViewController::DismissFaq()
+    {
+        if (_faqModal) _faqModal->Hide(true, nullptr);
+    }
+
+    void GlobalViewController::MoreInfoClicked()
+    {
+        UnityEngine::Application::OpenURL(StringW(Core::Api::ScoreSaberUrls::RankingSystemWikiUrl));
+    }
+
+    void GlobalViewController::PreviousPage() { MovePage(-1); }
+    void GlobalViewController::NextPage() { MovePage(1); }
+
+    bool GlobalViewController::CanMove(int delta) const
+    {
+        if (_scope == GlobalPlayerScope::AroundPlayer || _status == ListStatus::Loading) return false;
+        return delta < 0 ? _page > 1 : _page < _totalPages;
+    }
+
+    void GlobalViewController::MovePage(int delta)
+    {
+        if (!CanMove(delta)) return;
+        _page += delta;
+        Refresh({0.0f, delta > 0 ? -1.6f : 1.6f});
+    }
+
+    void GlobalViewController::SetStatus(ListStatus status)
+    {
+        _status = status;
+        if (_listContainer) _listContainer->get_gameObject()->SetActive(status == ListStatus::Loaded);
+        if (_loadingContainer) _loadingContainer->get_gameObject()->SetActive(status == ListStatus::Loading);
+        bool showMsg = status == ListStatus::Empty || status == ListStatus::Error;
+        if (_messageContainer) _messageContainer->get_gameObject()->SetActive(showMsg);
+        if (showMsg && _messageText)
+        {
+            if (status == ListStatus::Error)
+            {
+                _messageText->set_text("Couldn't load the rankings");
+            }
+            else if (!_searchQuery.empty())
+            {
+                _messageText->set_text(StringW(fmt::format("No players matching \"{}\"", _searchQuery)));
+            }
+            else
+            {
+                _messageText->set_text("No players here yet");
+            }
+        }
+        if (_previousPageButton) _previousPageButton->set_interactable(CanMove(-1));
+        if (_nextPageButton) _nextPageButton->set_interactable(CanMove(1));
+    }
+
+    void GlobalViewController::Refresh(UnityEngine::Vector2 revealFrom)
+    {
+        uint64_t gen = ++_refreshGen;
+        SetStatus(ListStatus::Loading);
+
+        if (!_globalPlayerQueryService)
+        {
+            SetStatus(ListStatus::Error);
+            return;
+        }
+
+        SafePtrUnity<GlobalViewController> self(this);
+        SafePtr<Features::Players::Services::GlobalPlayerQueryService> queryService(_globalPlayerQueryService);
+        auto scope = _scope;
+        int page = _page;
+        std::string search = _searchQuery;
+
+        Utils::Async::Run([self, queryService, gen, scope, page, search, revealFrom]() {
+            std::optional<Data::GlobalPlayerPage> result;
+            try
+            {
+                if (queryService)
+                {
+                    result = queryService->GetPlayerPage(scope, page, search);
+                }
+            }
+            catch (const std::exception& ex)
+            {
+                ERROR("Failed to load global leaderboard: {}", ex.what());
+            }
+
+            Utils::Async::Main([self, gen, result, revealFrom]() {
+                if (!self || self->_refreshGen != gen) return;
+                if (!result.has_value())
+                {
+                    self->SetStatus(ListStatus::Error);
+                    return;
+                }
+
+                self->_totalPages = result->totalPages;
+                self->_items.clear();
+                self->_items.reserve(result->players.size());
+                for (size_t i = 0; i < result->players.size(); ++i)
+                {
+                    const auto& player = result->players[i];
+                    self->_items.push_back({player, FormatRank(*result, static_cast<int>(i), player.rank)});
+                }
+
+                self->SetStatus(self->_items.empty() ? ListStatus::Empty : ListStatus::Loaded);
+                if (self->_tableView)
+                {
+                    self->_tableView->ReloadData();
+                    TableReveal::Reveal(self->_tableView, self->_animator, revealFrom);
+                }
+            });
+        });
+    }
+
+    void GlobalViewController::ShowProfile(const std::string& playerId)
+    {
+        if (playerId.empty() || !_profileDetailView) return;
+        UIElements::HideModalImmediate(_faqModal);
+        if (_searchKeyboard) UIElements::HideModalImmediate(_searchKeyboard->modalView);
+        _profileDetailView->Show();
+        _profileDetailView->ShowProfile(playerId);
+    }
+
+    GlobalPlayerScope GlobalViewController::LocationScope() const
+    {
+        if (_settings && _settings->LocationFilterMode() == "Region")
+        {
+            return GlobalPlayerScope::Region;
+        }
+        return GlobalPlayerScope::Country;
+    }
+
+    std::string GlobalViewController::FormatRank(const Data::GlobalPlayerPage& page, int index, int globalRank)
+    {
+        std::string global = "#" + LeaderboardFormatting::Number(globalRank);
+        if (page.scope == GlobalPlayerScope::Global || page.scope == GlobalPlayerScope::AroundPlayer)
+        {
+            return global;
+        }
+
+        int position = index + 1 + (page.page - 1) * Features::Players::Services::GlobalPlayerQueryService::PageSize;
+        return fmt::format("#{} <size=70%><color={}>{}</color></size>",
+            LeaderboardFormatting::Number(position), LeaderboardStyle::MutedHex, global);
+    }
+}

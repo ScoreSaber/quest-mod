@@ -1,4 +1,5 @@
 #pragma once
+#include <System/Object.hpp>
 
 #include "Features/Live/Replay/LiveReplayStreamingService.hpp"
 #include "Features/Replays/Format/ReplayFile.hpp"
@@ -48,7 +49,10 @@ DECLARE_CLASS_CODEGEN_INTERFACES(
     DelegateUtils::DelegateW<System::Action> didPauseDelegate;
     DelegateUtils::DelegateW<System::Action> didResumeDelegate;
     float CurrentSongTime();
+    std::shared_ptr<ScoreSaber::Data::Private::ReplayFile> BuildReplayFile(std::vector<Data::Private::PauseEvent> pauseKeyframes);
 public:
+    bool HasRecordedData() const;
     std::shared_ptr<ScoreSaber::Data::Private::ReplayFile> ExportCurrentReplay();
+    std::shared_ptr<ScoreSaber::Data::Private::ReplayFile> Snapshot();
     void StopRecording();
 };

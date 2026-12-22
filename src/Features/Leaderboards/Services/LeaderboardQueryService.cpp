@@ -10,7 +10,6 @@
 #include "Utils/SafePtr.hpp"
 #include "logging.hpp"
 
-#include <GlobalNamespace/BeatmapCharacteristicSO.hpp>
 #include <GlobalNamespace/BeatmapDifficultyMethods.hpp>
 
 #include <algorithm>
@@ -55,7 +54,7 @@ namespace ScoreSaber::Features::Leaderboards::Services
         {
             ScoreSaber::Data::LeaderboardQuery query;
             query.songHash = ScoreSaber::Utils::ScoreSaberBeatmapKey::GetSongHash(beatmapKey);
-            query.gameMode = "Solo" + std::string(beatmapKey.beatmapCharacteristic->serializedName);
+            query.gameMode = ScoreSaber::Utils::ScoreSaberBeatmapKey::ToGameMode(beatmapKey);
             query.difficulty = BeatmapDifficultyMethods::DefaultRating(beatmapKey.difficulty);
             query.page = page;
             query.limit = 10;
@@ -104,7 +103,7 @@ namespace ScoreSaber::Features::Leaderboards::Services
         {
             try
             {
-                return apiClient.GetLeaderboard(query, session.has_value() ? &session.value() : nullptr);
+                return apiClient.GetLeaderboard(query);
             }
             catch (const ScoreSaber::Core::Api::Generated::ApiException& exception)
             {
@@ -115,7 +114,7 @@ namespace ScoreSaber::Features::Leaderboards::Services
 
                 WARN("ScoreSaber game session expired while loading leaderboard; refreshed session and retrying.");
                 session = gameSessionService->GetGameSession();
-                return apiClient.GetLeaderboard(query, session.has_value() ? &session.value() : nullptr);
+                return apiClient.GetLeaderboard(query);
             }
         }
     }
@@ -154,7 +153,10 @@ namespace ScoreSaber::Features::Leaderboards::Services
                 ScoreSaber::Data::LeaderboardQuery query = GetLeaderboardQuery(beatmapKey, scope, page, filterAroundCountry);
                 std::optional<ScoreSaber::Data::GameSession> session = self->_gameSessionService->GetGameSession();
                 ScoreSaber::Data::LeaderboardSnapshot leaderboard = GetLeaderboardWithSessionRefresh(apiClient, self->_gameSessionService, query, session);
-                self->_playerScoreCache->Remember(query, GetPlayerId(session, self->_gameSessionService), leaderboard.playerScore);
+                std::optional<int> realmId = leaderboard.leaderboard.realmId > 0
+                    ? std::make_optional(leaderboard.leaderboard.realmId)
+                    : std::nullopt;
+                self->_playerScoreCache->Remember(query, GetPlayerId(session, self->_gameSessionService), leaderboard.playerScore, realmId);
                 finished(ScoreSaber::Services::LeaderboardService::ParseLeaderboardData(std::move(leaderboard), beatmapLevelSafe.ptr(), beatmapKey, scope, page, filterAroundCountry, maxMultipliedScore, self->_replayStorageService));
             }
             catch (const ScoreSaber::Core::Api::Generated::ApiException& exception)

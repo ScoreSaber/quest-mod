@@ -5,20 +5,10 @@ namespace StrippedMethods {
         namespace Application {
             void OpenURL(StringW url) {
                 using OpenURL_funcptr = void (*)(StringW);
-                static auto OpenURL_func = (OpenURL_funcptr)il2cpp_functions::resolve_icall("UnityEngine.Application::OpenURL");
+                static auto OpenURL_func = (OpenURL_funcptr)i2c::functions::resolve_icall("UnityEngine.Application::OpenURL");
                 OpenURL_func(url);
             }
         } // namespace Application
-        
-        namespace Networking {
-            namespace UnityWebRequest {
-                ::UnityEngine::Networking::UnityWebRequest::UnityWebRequestError SetRequestHeader(::UnityEngine::Networking::UnityWebRequest* request, StringW header, StringW value) {
-                    using SetRequestHeader_funcptr = ::UnityEngine::Networking::UnityWebRequest::UnityWebRequestError (*)(::UnityEngine::Networking::UnityWebRequest*, StringW, StringW);
-                    static auto SetRequestHeader_func = (SetRequestHeader_funcptr)il2cpp_functions::resolve_icall("UnityEngine.Networking.UnityWebRequest::InternalSetRequestHeader");
-                    return SetRequestHeader_func(request, header, value);
-                }
-            } // namespace UnityWebRequest
-        } // namespace Networking
     } // namespace UnityEngine
     namespace System {
         namespace IO {

@@ -7,7 +7,7 @@
    "version": "${version}",
    "coverImage": "logo.jpg",
    "packageId": "com.beatgames.beatsaber",
-   "packageVersion": "1.40.8_7379",
+   "packageVersion": "1.45.3_30054",
    "description": "The home of competitive Beat Saber. Ranked maps, PP, replays, detailed stats & more. Est. May 2018.",
    "modFiles": [],
    "lateModFiles": [

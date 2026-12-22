@@ -1,4 +1,5 @@
 #pragma once
+#include <System/Object.hpp>
 
 #include <GlobalNamespace/GameServerLobbyFlowCoordinator.hpp>
 #include <System/Action.hpp>

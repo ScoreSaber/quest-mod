@@ -1,3 +1,4 @@
+#include "Utils/SafePtr.hpp"
 #include "Services/ReplayService.hpp"
 
 #include "Features/Replays/Format/ReplayFile.hpp"
@@ -88,6 +89,6 @@ namespace ScoreSaber::Services::ReplayService
         if (ReplaySerialized)
             ReplaySerialized(CurrentSerializedReplay);
 
-        return ReplaySerializationResult {CurrentSerializedReplay, failTime};
+        return ReplaySerializationResult {CurrentSerializedReplay, failTime, replay};
     }
 }

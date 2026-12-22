@@ -3,7 +3,12 @@
 #include <string>
 #include <string_view>
 
-namespace ScoreSaber::UI::Other::ScoreAgeFormatter
+namespace ScoreSaber::Features::Leaderboards::UI::ScoreDetails
 {
-    std::string FormatAgo(std::string_view createdAt);
+    namespace ScoreAgeFormatter
+    {
+        std::string FormatAgo(std::string_view isoTimestamp);
+        std::string FormatShortAgo(std::string_view isoTimestamp);
+        std::string FormatCompactAge(std::string_view isoTimestamp);
+    }
 }

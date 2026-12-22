@@ -1,13 +1,14 @@
 #include "Features/Leaderboards/LeaderboardStatusController.hpp"
 
+#include "Features/Leaderboards/UI/ScoreSaberLeaderboardView.hpp"
+
 DEFINE_TYPE(ScoreSaber::Features::Leaderboards, LeaderboardStatusController);
 
 namespace ScoreSaber::Features::Leaderboards
 {
-    void LeaderboardStatusController::ctor(LeaderboardPresentationController* presentationController)
+    void LeaderboardStatusController::ctor()
     {
         INVOKE_CTOR();
-        _presentationController = presentationController;
     }
 
     void LeaderboardStatusController::ApplySubmissionStatus(ScoreSaber::Data::Private::ScoreSubmissionStatus status)
@@ -19,13 +20,13 @@ namespace ScoreSaber::Features::Leaderboards
             case ScoreUploadStatus::Packaging:
             case ScoreUploadStatus::Uploading:
             case ScoreUploadStatus::Retrying:
-                _presentationController->SetUploadState(true, false, "");
+                UI::Other::ScoreSaberLeaderboardView::SetUploadState(true, false, "");
                 return;
             case ScoreUploadStatus::Success:
-                _presentationController->SetUploadState(false, true, "");
+                UI::Other::ScoreSaberLeaderboardView::SetUploadState(false, true, "");
                 return;
             case ScoreUploadStatus::Error:
-                _presentationController->SetUploadState(false, false, "<color=#fc8181>" + status.message + "</color>");
+                UI::Other::ScoreSaberLeaderboardView::SetUploadState(false, false, "<color=#fc8181>" + status.message + "</color>");
                 return;
             case ScoreUploadStatus::Done:
                 return;

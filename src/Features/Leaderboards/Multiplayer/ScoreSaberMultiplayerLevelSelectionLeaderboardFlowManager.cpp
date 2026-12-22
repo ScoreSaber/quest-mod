@@ -1,3 +1,4 @@
+#include "Utils/SafePtr.hpp"
 #include "Features/Leaderboards/Multiplayer/ScoreSaberMultiplayerLevelSelectionLeaderboardFlowManager.hpp"
 
 #include <GlobalNamespace/MultiplayerLevelSelectionFlowCoordinator.hpp>
@@ -102,7 +103,7 @@ namespace ScoreSaber::UI::Multiplayer
         if (_platformLeaderboardViewController->isInViewControllerHierarchy)
         {
             auto currentFlowCoordinator = _mainFlowCoordinator->YoungestChildFlowCoordinatorOrSelf();
-            if (!currentFlowCoordinator.try_cast<MultiplayerLevelSelectionFlowCoordinator>().has_value())
+            if (!currentFlowCoordinator.try_cast<MultiplayerLevelSelectionFlowCoordinator>())
                 return;
 
             currentFlowCoordinator->SetRightScreenViewController(nullptr, HMUI::ViewController::AnimationType::Out);
@@ -120,7 +121,7 @@ namespace ScoreSaber::UI::Multiplayer
         }
 
         auto beatmapKey = _levelSelectionNavigationController->beatmapKey;
-        _platformLeaderboardViewController->SetData(byref(beatmapKey));
+        _platformLeaderboardViewController->SetData(by_ref(beatmapKey));
         auto currentFlowCoordinator = _mainFlowCoordinator->YoungestChildFlowCoordinatorOrSelf();
         currentFlowCoordinator->SetRightScreenViewController(_platformLeaderboardViewController, HMUI::ViewController::AnimationType::In);
 
@@ -145,6 +146,6 @@ namespace ScoreSaber::UI::Multiplayer
             return true;
 
         auto currentFlowCoordinator = _mainFlowCoordinator->YoungestChildFlowCoordinatorOrSelf();
-        return currentFlowCoordinator.try_cast<MultiplayerLevelSelectionFlowCoordinator>().has_value();
+        return static_cast<bool>(currentFlowCoordinator.try_cast<MultiplayerLevelSelectionFlowCoordinator>());
     }
 } // namespace ScoreSaber::UI::Multiplayer

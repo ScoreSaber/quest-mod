@@ -2,6 +2,7 @@
 
 #include <GlobalNamespace/LevelCompletionResults.hpp>
 #include <string>
+#include <string_view>
 
 namespace ScoreSaber::Core::Gameplay
 {
@@ -14,5 +15,6 @@ namespace ScoreSaber::Core::Gameplay
     };
 
     ScoreSaberPlayOutcome FromLevelCompletionResults(GlobalNamespace::LevelCompletionResults* levelCompletionResults);
+    ScoreSaberPlayOutcome FromString(std::string_view value);
     std::string ToString(ScoreSaberPlayOutcome playOutcome);
 }

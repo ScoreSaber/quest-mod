@@ -1,9 +1,9 @@
 #pragma once
 
 #include <GlobalNamespace/LevelCompletionResults.hpp>
-#include <GlobalNamespace/MultiplayerLevelScenesTransitionSetupDataSO.hpp>
+#include <GlobalNamespace/MultiplayerLevelScenesTransitionSetupData.hpp>
 #include <GlobalNamespace/MultiplayerResultsData.hpp>
-#include <GlobalNamespace/StandardLevelScenesTransitionSetupDataSO.hpp>
+#include <GlobalNamespace/StandardLevelScenesTransitionSetupData.hpp>
 
 #include "Features/ScoreSubmission/Services/ScoreSubmissionRegistry.hpp"
 #include <custom-types/shared/macros.hpp>
@@ -16,8 +16,8 @@ DECLARE_CLASS_CODEGEN(ScoreSaber::Features::ScoreSubmission::Services, ScoreSubm
     DECLARE_CTOR(ctor, ScoreSaber::Features::ScoreSubmission::Services::ScoreSubmissionRegistry* registry);
 
   public:
-    using StandardCallback = std::function<void(GlobalNamespace::StandardLevelScenesTransitionSetupDataSO*, GlobalNamespace::LevelCompletionResults*)>;
-    using MultiplayerCallback = std::function<void(GlobalNamespace::MultiplayerLevelScenesTransitionSetupDataSO*, GlobalNamespace::MultiplayerResultsData*)>;
+    using StandardCallback = std::function<void(GlobalNamespace::StandardLevelScenesTransitionSetupData*, GlobalNamespace::LevelCompletionResults*)>;
+    using MultiplayerCallback = std::function<void(GlobalNamespace::MultiplayerLevelScenesTransitionSetupData*, GlobalNamespace::MultiplayerResultsData*)>;
 
     void RegisterCallbacks(StandardCallback standardCallback, MultiplayerCallback multiplayerCallback);
     void ClearCallbacks();
@@ -25,8 +25,8 @@ DECLARE_CLASS_CODEGEN(ScoreSaber::Features::ScoreSubmission::Services, ScoreSubm
     void SetEnabled(bool enabled);
     void SuspendForReplay();
     void ResumeAfterReplay();
-    void HandleStandardLevelFinished(GlobalNamespace::StandardLevelScenesTransitionSetupDataSO* transition, GlobalNamespace::LevelCompletionResults* levelCompletionResults);
-    void HandleMultiplayerLevelFinished(GlobalNamespace::MultiplayerLevelScenesTransitionSetupDataSO* transition, GlobalNamespace::MultiplayerResultsData* multiplayerResultsData);
+    void HandleStandardLevelFinished(GlobalNamespace::StandardLevelScenesTransitionSetupData* transition, GlobalNamespace::LevelCompletionResults* levelCompletionResults);
+    void HandleMultiplayerLevelFinished(GlobalNamespace::MultiplayerLevelScenesTransitionSetupData* transition, GlobalNamespace::MultiplayerResultsData* multiplayerResultsData);
 
   private:
     bool ShouldHandle() const;

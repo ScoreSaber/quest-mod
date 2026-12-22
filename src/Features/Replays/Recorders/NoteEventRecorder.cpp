@@ -61,7 +61,7 @@ namespace ScoreSaber::ReplaySystem::Recorders
 
     void NoteEventRecorder::ScoreController_scoringForNoteStartedEvent(ScoringElement* element)
     {
-        if (auto goodCut = il2cpp_utils::try_cast<GoodCutScoringElement>(element).value_or(nullptr))
+        if (auto goodCut = i2c::try_cast<GoodCutScoringElement*>(element))
         {
             _scoringStartInfo.emplace(goodCut, _audioTimeSyncController->songTime);
         }
@@ -73,7 +73,7 @@ namespace ScoreSaber::ReplaySystem::Recorders
         NoteID noteID = NoteID(noteData->time, (int)noteData->noteLineLayer, noteData->lineIndex, (int)noteData->colorType, (int)noteData->cutDirection,
                                (int)noteData->gameplayType, (int)noteData->scoringType, noteData->cutDirectionAngleOffset);
 
-        if (auto goodCut = il2cpp_utils::try_cast<GoodCutScoringElement>(element).value_or(nullptr))
+        if (auto goodCut = i2c::try_cast<GoodCutScoringElement*>(element))
         {
             auto cutTime = _scoringStartInfo[goodCut];
             auto noteCutInfo = goodCut->cutScoreBuffer->noteCutInfo;
@@ -90,7 +90,7 @@ namespace ScoreSaber::ReplaySystem::Recorders
                                                VRRotation(noteCutInfo.noteRotation), VRPosition(noteCutInfo.notePosition)));
             _liveReplayStreamingService->RecordNote(_noteKeyframes.back());
         }
-        else if (auto badCut = il2cpp_utils::try_cast<BadCutScoringElement>(element).value_or(nullptr))
+        else if (auto badCut = i2c::try_cast<BadCutScoringElement*>(element))
         {
             auto badCutEventType = noteData->colorType == ColorType::None ? NoteEventType::Bomb : NoteEventType::BadCut;
             auto noteCutInfo = _collectedBadCutInfos[badCut->noteData];
@@ -106,7 +106,7 @@ namespace ScoreSaber::ReplaySystem::Recorders
                                                VRRotation(noteCutInfo.noteRotation), VRPosition(noteCutInfo.notePosition)));
             _liveReplayStreamingService->RecordNote(_noteKeyframes.back());
         }
-        else if (noteData->colorType != ColorType::None && il2cpp_utils::try_cast<MissScoringElement>(element).value_or(nullptr))
+        else if (noteData->colorType != ColorType::None && i2c::try_cast<MissScoringElement*>(element))
         {
             _noteKeyframes.push_back(NoteEvent(noteID, NoteEventType::Miss, VRPosition(), VRPosition(), VRPosition(), (int)noteData->colorType,
                                                false, 0,
@@ -119,7 +119,7 @@ namespace ScoreSaber::ReplaySystem::Recorders
         }
     }
 
-    void NoteEventRecorder::BadCutInfoCollector(NoteController* noteController, ByRef<NoteCutInfo> noteCutInfo)
+    void NoteEventRecorder::BadCutInfoCollector(NoteController* noteController, by_ref<NoteCutInfo const> noteCutInfo)
     {
         _collectedBadCutInfos.emplace(noteController->noteData, *noteCutInfo);
     }

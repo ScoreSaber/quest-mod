@@ -1,4 +1,5 @@
 #pragma once
+#include <beatsaber-hook/shared/stringw.hpp>
 
 #include "Utils/Event.hpp"
 

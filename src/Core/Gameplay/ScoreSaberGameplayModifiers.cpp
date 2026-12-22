@@ -101,6 +101,52 @@ namespace ScoreSaber::Core::Gameplay::ScoreSaberGameplayModifiers
         return result;
     }
 
+    double TotalMultiplierForCodes(const std::vector<std::string>& modifiers, bool isPositiveModifiersEnabled)
+    {
+        double totalMultiplier = 1.0;
+        for (const auto& modifier : modifiers)
+        {
+            if (modifier == "NF")
+            {
+                totalMultiplier += -0.5;
+            }
+            else if (modifier == "NO")
+            {
+                totalMultiplier += -0.05;
+            }
+            else if (modifier == "NB")
+            {
+                totalMultiplier += -0.10;
+            }
+            else if (modifier == "DA")
+            {
+                if (isPositiveModifiersEnabled)
+                {
+                    totalMultiplier += 0.02;
+                }
+            }
+            else if (modifier == "GN")
+            {
+                if (isPositiveModifiersEnabled)
+                {
+                    totalMultiplier += 0.04;
+                }
+            }
+            else if (modifier == "SS")
+            {
+                totalMultiplier += -0.3;
+            }
+            else if (modifier == "FS")
+            {
+                if (isPositiveModifiersEnabled)
+                {
+                    totalMultiplier += 0.08;
+                }
+            }
+        }
+        return totalMultiplier;
+    }
+
     std::vector<std::string> ToCodeList(GlobalNamespace::GameplayModifiers* gameplayModifiers, float energy)
     {
         std::vector<std::string> results;

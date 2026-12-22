@@ -2,6 +2,7 @@
 
 #include <System/Threading/Tasks/Task_1.hpp>
 #include <System/Action.hpp>
+#include <beatsaber-hook/shared/safeptr.hpp>
 #include <custom-types/shared/delegate.hpp>
 
 // Credits to github.com/kodenamekrak/Cinema/include/Util/DelegateHelper.hpp
@@ -82,12 +83,12 @@ namespace DelegateUtils
             this->internalCSharpDelegate = custom_types::MakeDelegate<T*>(function);
             return *this;
         }
-        constexpr SafePtr<T>* operator->() noexcept { return &internalCSharpDelegate; }
-        constexpr SafePtr<T> const* operator->() const noexcept { return &internalCSharpDelegate; }
+        constexpr safe_ptr<T*>* operator->() noexcept { return &internalCSharpDelegate; }
+        constexpr safe_ptr<T*> const* operator->() const noexcept { return &internalCSharpDelegate; }
         constexpr operator bool() const noexcept { return internalCSharpDelegate; }
 
         private:
-        SafePtr<T> internalCSharpDelegate;
+        safe_ptr<T*> internalCSharpDelegate;
     };
 
     template<typename T>

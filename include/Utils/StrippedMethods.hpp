@@ -1,17 +1,13 @@
-
-#include <beatsaber-hook/shared/utils/typedefs.h>
-#include <UnityEngine/Networking/UnityWebRequest.hpp>
+#pragma once
+#include <beatsaber-hook/shared/arrayw.hpp>
+#include <beatsaber-hook/shared/stringw.hpp>
+#include <beatsaber-hook/shared/types.hpp>
 
 namespace StrippedMethods {
     namespace UnityEngine {
         namespace Application {
             void OpenURL(StringW url);
         } // namespace Application
-        namespace Networking {
-            namespace UnityWebRequest {
-                ::UnityEngine::Networking::UnityWebRequest::UnityWebRequestError SetRequestHeader(::UnityEngine::Networking::UnityWebRequest* request, StringW header, StringW value);
-            } // namespace UnityWebRequest
-        } // namespace Networking
     } // namespace UnityEngine
     namespace System {
         namespace IO {

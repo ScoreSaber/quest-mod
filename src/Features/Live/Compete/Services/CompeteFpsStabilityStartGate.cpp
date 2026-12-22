@@ -185,12 +185,12 @@ namespace ScoreSaber::Features::Live::Compete::Services
 
     bool CompeteFpsStabilityStartGate::IsAudioPlaying()
     {
-        return _audioTimeSyncController->state == GlobalNamespace::AudioTimeSyncController::State::Playing;
+        return _audioTimeSyncController->state == GlobalNamespace::IAudioTimeSource::State::Playing;
     }
 
     bool CompeteFpsStabilityStartGate::IsAudioPaused()
     {
-        return _audioTimeSyncController->state == GlobalNamespace::AudioTimeSyncController::State::Paused;
+        return _audioTimeSyncController->state == GlobalNamespace::IAudioTimeSource::State::Paused;
     }
 
     float CompeteFpsStabilityStartGate::RecommendedFpsThreshold()

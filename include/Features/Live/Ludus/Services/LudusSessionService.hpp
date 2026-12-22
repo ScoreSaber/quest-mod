@@ -1,4 +1,5 @@
 #pragma once
+#include <System/Object.hpp>
 
 #include "Core/ScoreSaberRuntimeInfo.hpp"
 #include "Core/Timing/ScoreSaberClock.hpp"
@@ -101,7 +102,6 @@ DECLARE_CLASS_CODEGEN_INTERFACES(
     std::string GameSessionId() const;
     // pc exposes the raw auth type string; quest auth types are ints (2=quest, 3=dev), -1 when unknown
     int LocalAuthType() const;
-    std::vector<V1::LiveRoomViewerState> CurrentViewers() const;
     int CurrentViewerCount() const;
     std::vector<Domain::LiveChatEntry> CurrentChatMessages() const;
 
@@ -221,7 +221,6 @@ DECLARE_CLASS_CODEGEN_INTERFACES(
     CancellationToken ConnectionCancellationToken() const;
     void CancelConnectionCancellation();
     std::string LocalPlayerDisplayName() const;
-    static std::string CleanDisplayName(const std::string& value);
     V1::LivePlayerPlatform LocalPlatform() const;
     static V1::LudusClientType NormalizeClientType(V1::LudusClientType clientType);
     static std::string NormalizeLudusUrl(const std::string& configuredUrl);

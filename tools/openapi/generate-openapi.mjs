@@ -14,6 +14,7 @@ const operations = [
   operation("/api/v2/players", "get", "GetPlayers", null, "PlayerListResponse", null, true),
   operation("/api/v2/players/{id}", "get", "GetPlayer", null, "PlayerProfileResponse"),
   operation("/api/v2/players/{id}/basic", "get", "GetPlayerBasic", null, "PlayerBasicProfileResponse"),
+  operation("/api/v2/players/{id}/scores", "get", "GetPlayerScores", null, "PlayerScoresResponse"),
   operation("/api/v2/players/{id}/history", "get", "GetPlayerHistory", null, "PlayerHistoryEntry"),
   operation("/api/v2/players/{id}/global-history", "get", "GetGlobalPlayerHistory", null, "GlobalPlayerHistoryEntry"),
   operation("/api/v2/realms", "get", "GetRealms", null, "RealmSummary"),
@@ -22,6 +23,7 @@ const operations = [
   operation("/api/v2/live/player/tournaments/{tournamentId}/rooms", "get", "ListLivePlayerRooms", null, "LivePlayerRoomSummary", null, true),
   operation("/api/v2/live/player/tournaments/{tournamentId}/rooms/{matchId}", "get", "GetLivePlayerRoom", null, "LivePlayerRoomDetails", null, true),
   operation("/api/v2/live/player/rooms/by-invite-code/{inviteCode}", "get", "GetLivePlayerRoomByInviteCode", null, "LivePlayerRoomDetails", null, true),
+  operation("/api/v2/scores/{id}/stats", "get", "GetScoreStats", null, "ScoreStatsResponse"),
   operation("/api/v2/scores/{id}/replay", "get", "DownloadReplay", null, null),
 ];
 
@@ -160,9 +162,53 @@ function promoteSchema(schema, schemaName, components) {
     return structuredClone(schema);
   }
 
-  if (schema.type === "array" && schema.items) {
+  if (Array.isArray(schema.anyOf) || Array.isArray(schema.oneOf)) {
+    const branches = schema.anyOf ?? schema.oneOf;
+    const nonNull = branches.filter((b) => b && b.type !== "null");
+    const hasNull = branches.some((b) => b && b.type === "null") || schema.nullable === true;
+    if (nonNull.length === 1) {
+      const resolved = promoteSchema(nonNull[0], schemaName, components);
+      if (hasNull) {
+        resolved.nullable = true;
+      }
+      return resolved;
+    }
+    const types = new Set(nonNull.map((b) => b.type).filter(Boolean));
+    if (types.size === 1) {
+      const [onlyType] = types;
+      const merged = { type: onlyType };
+      if (hasNull) {
+        merged.nullable = true;
+      }
+      return merged;
+    }
+    const merged = { type: "string" };
+    if (hasNull) {
+      merged.nullable = true;
+    }
+    return merged;
+  }
+
+  if (Array.isArray(schema.type)) {
+    const nonNull = schema.type.filter((t) => t !== "null");
+    const cloned = structuredClone(schema);
+    cloned.type = nonNull[0] ?? "string";
+    if (schema.type.includes("null")) {
+      cloned.nullable = true;
+    }
+    return promoteSchema(cloned, schemaName, components);
+  }
+
+  if (schema.type === "array") {
     const arraySchema = structuredClone(schema);
-    arraySchema.items = promoteSchema(arraySchema.items, `${schemaName}Item`, components);
+    if (arraySchema.items) {
+      arraySchema.items = promoteSchema(arraySchema.items, `${schemaName}Item`, components);
+    } else if (Array.isArray(arraySchema.prefixItems) && arraySchema.prefixItems.length > 0) {
+      arraySchema.items = promoteSchema(arraySchema.prefixItems[0], `${schemaName}Item`, components);
+      delete arraySchema.prefixItems;
+    } else {
+      arraySchema.items = { type: "number" };
+    }
     return arraySchema;
   }
 
@@ -350,14 +396,21 @@ ${structs}
         MapDetailsResponse GetMapByHash(std::string hash, std::optional<int> realmId = std::nullopt);
         PlayerListResponse GetPlayers(std::optional<int> page = std::nullopt, std::optional<int> limit = std::nullopt,
                                       std::optional<std::string> countries = std::nullopt, std::optional<PlayerScope> scope = std::nullopt,
-                                      std::optional<int> realmId = std::nullopt, std::optional<Pivot> pivot = std::nullopt, RequestHeaders headers = {});
+                                      std::optional<int> realmId = std::nullopt, std::optional<Pivot> pivot = std::nullopt,
+                                      std::optional<std::string> search = std::nullopt, RequestHeaders headers = {});
         PlayerProfileResponse GetPlayer(std::string id, std::optional<int> realmId = std::nullopt);
         PlayerBasicProfileResponse GetPlayerBasic(std::string id, std::optional<int> realmId = std::nullopt);
+        PlayerScoresResponse GetPlayerScores(std::string id, std::optional<int> page = std::nullopt, std::optional<int> limit = std::nullopt,
+                                             std::optional<std::string> sort = std::nullopt, std::optional<std::string> search = std::nullopt,
+                                             std::optional<std::string> personalBest = std::nullopt, std::optional<int> realmId = std::nullopt);
         std::vector<GlobalPlayerHistoryEntry> GetGlobalPlayerHistory(std::string id);
+        std::vector<RealmSummary> GetRealms();
+        RealmDetailsResponse GetRealm(int id);
         std::vector<LivePlayerTournamentSummary> ListLivePlayerTournaments(RequestHeaders headers = {});
         std::vector<LivePlayerRoomSummary> ListLivePlayerRooms(std::string tournamentId, RequestHeaders headers = {});
         LivePlayerRoomDetails GetLivePlayerRoom(std::string tournamentId, std::string matchId, RequestHeaders headers = {});
         LivePlayerRoomDetails GetLivePlayerRoomByInviteCode(std::string inviteCode, RequestHeaders headers = {});
+        ScoreStatsResponse GetScoreStats(int id);
         std::vector<char> DownloadReplay(int id);
 
       private:
@@ -460,10 +513,27 @@ namespace ScoreSaber::Core::Api::Generated
             return value == PlayerScope::Region ? "region" : "country";
         }
 
+        std::string UrlEncode(std::string_view value)
+        {
+            static constexpr char Hex[] = "0123456789ABCDEF";
+            std::string encoded;
+            encoded.reserve(value.size());
+            for (unsigned char c : value) {
+                if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~') {
+                    encoded.push_back(static_cast<char>(c));
+                } else {
+                    encoded.push_back('%');
+                    encoded.push_back(Hex[(c >> 4) & 0x0F]);
+                    encoded.push_back(Hex[c & 0x0F]);
+                }
+            }
+            return encoded;
+        }
+
         void AddQuery(std::string& url, const std::string& name, const std::string& value)
         {
             url += url.find('?') == std::string::npos ? "?" : "&";
-            url += name + "=" + value;
+            url += name + "=" + UrlEncode(value);
         }
 
         void AddQuery(std::string& url, const std::string& name, int value)
@@ -665,7 +735,7 @@ ${parseFunctions}
 
     PlayerListResponse ScoreSaberApiGeneratedClient::GetPlayers(std::optional<int> page, std::optional<int> limit, std::optional<std::string> countries,
                                                                 std::optional<PlayerScope> scope, std::optional<int> realmId, std::optional<Pivot> pivot,
-                                                                RequestHeaders headers)
+                                                                std::optional<std::string> search, RequestHeaders headers)
     {
         std::string url = _baseUrl + "/api/v2/players";
         if (page.has_value())
@@ -680,6 +750,8 @@ ${parseFunctions}
             AddQuery(url, "realmId", realmId.value());
         if (pivot.has_value())
             AddQuery(url, "pivot", PivotValue(pivot.value()));
+        if (search.has_value() && !search.value().empty())
+            AddQuery(url, "search", search.value());
         return GetJson<PlayerListResponse>(url, headers);
     }
 
@@ -699,21 +771,39 @@ ${parseFunctions}
         return GetJson<PlayerBasicProfileResponse>(url);
     }
 
+    PlayerScoresResponse ScoreSaberApiGeneratedClient::GetPlayerScores(std::string id, std::optional<int> page, std::optional<int> limit,
+                                                                       std::optional<std::string> sort, std::optional<std::string> search,
+                                                                       std::optional<std::string> personalBest, std::optional<int> realmId)
+    {
+        std::string url = _baseUrl + "/api/v2/players/" + id + "/scores";
+        if (page.has_value())
+            AddQuery(url, "page", page.value());
+        if (limit.has_value())
+            AddQuery(url, "limit", limit.value());
+        if (sort.has_value() && !sort.value().empty())
+            AddQuery(url, "sort", sort.value());
+        if (search.has_value() && !search.value().empty())
+            AddQuery(url, "search", search.value());
+        if (personalBest.has_value() && !personalBest.value().empty())
+            AddQuery(url, "personalBest", personalBest.value());
+        if (realmId.has_value())
+            AddQuery(url, "realmId", realmId.value());
+        return GetJson<PlayerScoresResponse>(url);
+    }
+
     std::vector<GlobalPlayerHistoryEntry> ScoreSaberApiGeneratedClient::GetGlobalPlayerHistory(std::string id)
     {
-        auto [statusCode, response] = WebUtils::GetSync(_baseUrl + "/api/v2/players/" + id + "/global-history", TimeoutSeconds);
-        EnsureSuccess(statusCode, response, {200});
-        rapidjson::Document document = ParseDocument(response);
-        std::vector<GlobalPlayerHistoryEntry> entries;
-        if (!document.IsArray())
-            return entries;
+        return GetJsonArray<GlobalPlayerHistoryEntry>(_baseUrl + "/api/v2/players/" + id + "/global-history");
+    }
 
-        for (auto& item : document.GetArray()) {
-            GlobalPlayerHistoryEntry entry;
-            entry.Parse(item);
-            entries.push_back(std::move(entry));
-        }
-        return entries;
+    std::vector<RealmSummary> ScoreSaberApiGeneratedClient::GetRealms()
+    {
+        return GetJsonArray<RealmSummary>(_baseUrl + "/api/v2/realms");
+    }
+
+    RealmDetailsResponse ScoreSaberApiGeneratedClient::GetRealm(int id)
+    {
+        return GetJson<RealmDetailsResponse>(_baseUrl + "/api/v2/realms/" + std::to_string(id));
     }
 
     std::vector<LivePlayerTournamentSummary> ScoreSaberApiGeneratedClient::ListLivePlayerTournaments(RequestHeaders headers)
@@ -734,6 +824,11 @@ ${parseFunctions}
     LivePlayerRoomDetails ScoreSaberApiGeneratedClient::GetLivePlayerRoomByInviteCode(std::string inviteCode, RequestHeaders headers)
     {
         return GetJson<LivePlayerRoomDetails>(_baseUrl + "/api/v2/live/player/rooms/by-invite-code/" + inviteCode, headers);
+    }
+
+    ScoreStatsResponse ScoreSaberApiGeneratedClient::GetScoreStats(int id)
+    {
+        return GetJson<ScoreStatsResponse>(_baseUrl + "/api/v2/scores/" + std::to_string(id) + "/stats");
     }
 
     std::vector<char> ScoreSaberApiGeneratedClient::DownloadReplay(int id)
@@ -832,11 +927,40 @@ function renderAssignValue(schema, modelNames, valueExpression, targetExpression
   }
 }
 
-function renderAssignArrayItem(schema, modelNames, valueExpression, targetExpression, indent) {
+function renderAssignArrayItem(schema, modelNames, valueExpression, targetExpression, indent, depth = 0) {
+  if (schema.nullable === true) {
+    const innerSchema = { ...schema };
+    delete innerSchema.nullable;
+    const innerType = cppInnerType(innerSchema, modelNames);
+    const tempName = `parsedOpt${depth}`;
+    return [
+      `${indent}if (!${valueExpression}.IsNull()) {`,
+      `${indent}    ${innerType} ${tempName}{};`,
+      ...renderAssignArrayItem(innerSchema, modelNames, valueExpression, tempName, `${indent}    `, depth + 1),
+      `${indent}    ${targetExpression} = std::move(${tempName});`,
+      `${indent}}`,
+    ];
+  }
+
   if (schema.$ref) {
     return [
       `${indent}if (${valueExpression}.IsObject())`,
       `${indent}    ${targetExpression}.Parse(${valueExpression});`,
+    ];
+  }
+
+  if (schema.type === "array") {
+    const nestedElementType = cppType(schema.items, modelNames);
+    const iterName = `nestedItem${depth}`;
+    const parsedName = `parsedNested${depth}`;
+    return [
+      `${indent}if (${valueExpression}.IsArray()) {`,
+      `${indent}    for (auto& ${iterName} : ${valueExpression}.GetArray()) {`,
+      `${indent}        ${nestedElementType} ${parsedName}{};`,
+      ...renderAssignArrayItem(schema.items, modelNames, iterName, parsedName, `${indent}        `, depth + 1),
+      `${indent}        ${targetExpression}.push_back(std::move(${parsedName}));`,
+      `${indent}    }`,
+      `${indent}}`,
     ];
   }
 

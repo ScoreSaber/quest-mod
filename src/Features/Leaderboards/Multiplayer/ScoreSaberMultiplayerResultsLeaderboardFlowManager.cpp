@@ -1,3 +1,4 @@
+#include "Utils/SafePtr.hpp"
 #include "Features/Leaderboards/Multiplayer/ScoreSaberMultiplayerResultsLeaderboardFlowManager.hpp"
 
 #include <GlobalNamespace/GameServerLobbyFlowCoordinator.hpp>
@@ -9,11 +10,13 @@
 #include "hooks.hpp"
 #include <functional>
 
+using namespace GlobalNamespace;
+
 DEFINE_TYPE(ScoreSaber::UI::Multiplayer, ScoreSaberMultiplayerResultsLeaderboardFlowManager);
 
 namespace ScoreSaber::UI::Multiplayer
 {
-    std::optional<std::function<void(MultiplayerLevelScenesTransitionSetupDataSO*, MultiplayerResultsData*)>> HandleMultiplayerLevelDidFinish;
+    std::optional<std::function<void(MultiplayerLevelScenesTransitionSetupData*, MultiplayerResultsData*)>> HandleMultiplayerLevelDidFinish;
 
     void ScoreSaberMultiplayerResultsLeaderboardFlowManager::ctor(MainFlowCoordinator* mainFlowCoordinator, MultiplayerResultsViewController* multiplayerResultsViewController, PlatformLeaderboardViewController* platformLeaderboardViewController)
     {
@@ -31,7 +34,7 @@ namespace ScoreSaber::UI::Multiplayer
         _multiplayerResultsViewController->___didDeactivateEvent += didDeactivateDelegate;
 
         SafePtr<ScoreSaberMultiplayerResultsLeaderboardFlowManager> self(this);
-        HandleMultiplayerLevelDidFinish = [self](MultiplayerLevelScenesTransitionSetupDataSO * transitionSetupData, MultiplayerResultsData * results)
+        HandleMultiplayerLevelDidFinish = [self](MultiplayerLevelScenesTransitionSetupData * transitionSetupData, MultiplayerResultsData * results)
         {
             self->MultiplayerLevelDidFinish(transitionSetupData, results);
         };
@@ -49,7 +52,7 @@ namespace ScoreSaber::UI::Multiplayer
     void ScoreSaberMultiplayerResultsLeaderboardFlowManager::MultiplayerResultsViewController_didActivateEvent(bool firstActivation, bool addedToHierarchy, bool screenSystemEnabling)
     {
         auto currentFlowCoordinator = _mainFlowCoordinator->YoungestChildFlowCoordinatorOrSelf();
-        if (!currentFlowCoordinator.try_cast<GameServerLobbyFlowCoordinator>().has_value())
+        if (!currentFlowCoordinator.try_cast<GameServerLobbyFlowCoordinator>())
             return;
 
         _platformLeaderboardViewController->SetData(_lastCompletedBeatmapKey);
@@ -63,14 +66,14 @@ namespace ScoreSaber::UI::Multiplayer
             _lastCompletedBeatmap = nullptr;*/
     }
 
-    void ScoreSaberMultiplayerResultsLeaderboardFlowManager::MultiplayerLevelDidFinish(MultiplayerLevelScenesTransitionSetupDataSO* transitionSetupData, MultiplayerResultsData* results)
+    void ScoreSaberMultiplayerResultsLeaderboardFlowManager::MultiplayerLevelDidFinish(MultiplayerLevelScenesTransitionSetupData* transitionSetupData, MultiplayerResultsData* results)
     {
         _lastCompletedBeatmapKey = transitionSetupData->beatmapKey;
     }
 } // namespace ScoreSaber::UI::Multiplayer
 
 MAKE_AUTO_HOOK_MATCH(MenuTransitionsHelper_HandleMultiplayerLevelDidFinish, &MenuTransitionsHelper::HandleMultiplayerLevelDidFinish,
-                     void, MenuTransitionsHelper* self, MultiplayerLevelScenesTransitionSetupDataSO* multiplayerLevelScenesTransitionSetupData, MultiplayerResultsData* multiplayerResultsData)
+                     void, MenuTransitionsHelper* self, MultiplayerLevelScenesTransitionSetupData* multiplayerLevelScenesTransitionSetupData, MultiplayerResultsData* multiplayerResultsData)
 {
     if (auto callback = ScoreSaber::UI::Multiplayer::HandleMultiplayerLevelDidFinish)
         (*callback)(multiplayerLevelScenesTransitionSetupData, multiplayerResultsData);

@@ -3,20 +3,20 @@
 #include "Utils/AsyncUtils.hpp"
 #include "logging.hpp"
 
-#include <GlobalNamespace/BeatmapCharacteristicSO.hpp>
 #include <GlobalNamespace/BeatmapKey.hpp>
 #include <GlobalNamespace/BeatmapLevel.hpp>
 #include <GlobalNamespace/ColorScheme.hpp>
 #include <GlobalNamespace/ColorSchemesSettings.hpp>
+#include <GlobalNamespace/GameMode.hpp>
+#include <GlobalNamespace/GameplayAdditionalInformation.hpp>
 #include <GlobalNamespace/GameplayModifiers.hpp>
 #include <GlobalNamespace/LevelCompletionResults.hpp>
 #include <GlobalNamespace/OverrideEnvironmentSettings.hpp>
 #include <GlobalNamespace/PlayerData.hpp>
 #include <GlobalNamespace/PlayerSpecificSettings.hpp>
-#include <GlobalNamespace/RecordingToolManager.hpp>
-#include <GlobalNamespace/StandardLevelScenesTransitionSetupDataSO.hpp>
+#include <GlobalNamespace/PlaymodeOptions.hpp>
+#include <GlobalNamespace/StandardLevelScenesTransitionSetupData.hpp>
 #include <System/Action_2.hpp>
-#include <System/Nullable_1.hpp>
 #include <custom-types/shared/delegate.hpp>
 
 #include <chrono>
@@ -136,31 +136,36 @@ namespace ScoreSaber::Features::Live::Compete::Services
         _gameplayState->Begin(tournamentId, matchId, song->mapHash);
         try
         {
-            auto levelFinishedDelegate = custom_types::MakeDelegate<System::Action_2<UnityW<StandardLevelScenesTransitionSetupDataSO>, LevelCompletionResults*>*>(
-                classof(System::Action_2<UnityW<StandardLevelScenesTransitionSetupDataSO>, LevelCompletionResults*>*),
-                std::function<void(UnityW<StandardLevelScenesTransitionSetupDataSO>, LevelCompletionResults*)>(
-                    [state = _gameplayState](UnityW<StandardLevelScenesTransitionSetupDataSO>, LevelCompletionResults*) { state->End(); }));
+            auto levelFinishedDelegate = custom_types::MakeDelegate<System::Action_2<StandardLevelScenesTransitionSetupData*, LevelCompletionResults*>*>(
+                i2c::class_of<System::Action_2<StandardLevelScenesTransitionSetupData*, LevelCompletionResults*>*>(),
+                std::function<void(StandardLevelScenesTransitionSetupData*, LevelCompletionResults*)>(
+                    [state = _gameplayState](StandardLevelScenesTransitionSetupData*, LevelCompletionResults*) { state->End(); }));
 
-            System::Nullable_1<RecordingToolManager_SetupData> recordingToolData;
-            _menuTransitionsHelper->StartStandardLevel("Solo",
-                                                       byref(beatmapKey),
+            auto additionalInfo = GameplayAdditionalInformation::New_ctor(
+                StringW("Menu"),
+                false,
+                false,
+                PlaymodeOptions::Default,
+                nullptr,
+                false,
+                StringW(""),
+                false);
+            _menuTransitionsHelper->StartStandardLevel(GameMode::Solo,
+                                                       by_ref(beatmapKey).as_const(),
                                                        beatmapLevel,
                                                        playerData->overrideEnvironmentSettings,
                                                        playerData->colorSchemesSettings->GetOverrideColorScheme(),
                                                        playerData->colorSchemesSettings->ShouldOverrideLightshowColors(),
-                                                       beatmapLevel->GetColorScheme(beatmapKey.beatmapCharacteristic, beatmapKey.difficulty),
                                                        modifiers,
                                                        playerSettings,
                                                        nullptr,
                                                        _environmentsListModel,
-                                                       "Menu",
-                                                       false,
-                                                       false,
+                                                       additionalInfo,
                                                        nullptr,
                                                        nullptr,
                                                        levelFinishedDelegate,
                                                        nullptr,
-                                                       recordingToolData);
+                                                       nullptr);
         }
         catch (...)
         {

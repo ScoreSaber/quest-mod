@@ -14,28 +14,33 @@ on:
    workflow_dispatch:
       inputs:
          version:
-            description: "Release version, without the v prefix"
+            description: "Release version, without the v prefix (base version when nightly is enabled)"
             required: true
-            default: "3.4.1"
+            default: "3.4.2"
+         nightly:
+            description: "Build as a nightly prerelease (appends -nightly.<date>.<sha> and forces prerelease)"
+            required: true
+            type: boolean
+            default: true
          release:
             description: "Register and publish a GitHub release"
             required: true
             type: boolean
             default: true
          prerelease:
-            description: "Mark the GitHub release as a prerelease"
+            description: "Mark the GitHub release as a prerelease (always true for nightly)"
             required: true
             type: boolean
             default: true
          make_latest:
-            description: "Mark this as the latest release"
+            description: "Mark this as the latest release (always false for nightly)"
             required: true
             type: boolean
             default: false
          release_body:
             description: "Release notes"
             required: true
-            default: "Official ScoreSaber Quest build."
+            default: "Official ScoreSaber Quest nightly build."
 
 permissions:
    contents: write
@@ -66,9 +71,37 @@ jobs:
 
          - uses: seanmiddleditch/gha-setup-ninja@v3
 
-         - name: Create ndkpath.txt
+         - name: QPM Dependencies Cache
+           id: cache-qpm-deps
+           uses: actions/cache@v4
+           env:
+              cache-name: cache-qpm-deps
+           with:
+              path: /home/runner/.local/share/QPM-RS/cache
+              key: ${{ runner.os }}-build-${{ env.cache-name }}-${{ hashFiles('qpm.json') }}
+              restore-keys: |
+                 ${{ runner.os }}-build-${{ env.cache-name }}-
+                 ${{ runner.os }}-build-
+                 ${{ runner.os }}-
+
+         - name: QPM NDK Cache
+           uses: actions/cache@v4
+           with:
+              path: /home/runner/.local/share/QPM-RS/ndk
+              key: ${{ runner.os }}-qpm-ndk-${{ hashFiles('qpm.json') }}
+              restore-keys: |
+                 ${{ runner.os }}-qpm-ndk-
+
+         - name: QPM Rust Action
+           uses: Fernthedev/qpm-action@v1
+           with:
+              workflow_token: ${{ secrets.GITHUB_TOKEN }}
+              restore: true
+              cache: true
+
+         - name: Resolve NDK
            run: |
-              echo "$ANDROID_NDK_LATEST_HOME" > "${GITHUB_WORKSPACE}/ndkpath.txt"
+              qpm ndk resolve -d -q
               cat "${GITHUB_WORKSPACE}/ndkpath.txt"
 
          - name: Install compiler cache
@@ -93,26 +126,6 @@ jobs:
               ccache --set-config=max_size="$CCACHE_MAXSIZE"
               ccache --zero-stats
 
-         - name: QPM Dependencies Cache
-           id: cache-qpm-deps
-           uses: actions/cache@v4
-           env:
-              cache-name: cache-qpm-deps
-           with:
-              path: /home/runner/.local/share/QPM-RS/cache
-              key: ${{ runner.os }}-build-${{ env.cache-name }}-${{ hashFiles('qpm.json') }}
-              restore-keys: |
-                 ${{ runner.os }}-build-${{ env.cache-name }}-
-                 ${{ runner.os }}-build-
-                 ${{ runner.os }}-
-
-         - name: QPM Rust Action
-           uses: Fernthedev/qpm-action@v1
-           with:
-              workflow_token: ${{ secrets.GITHUB_TOKEN }}
-              restore: true
-              cache: true
-
          - name: List post-restore deps
            run: |
               echo includes:
@@ -125,8 +138,43 @@ jobs:
               qpm cache list
 
          - name: Set release version
+           id: release-config
            run: |
-              qpm package edit --version "${{ inputs.version }}"
+              version="${{ inputs.version }}"
+              nightly="${{ inputs.nightly }}"
+              prerelease="${{ inputs.prerelease }}"
+              make_latest="${{ inputs.make_latest }}"
+
+              if [ "$nightly" = "true" ]; then
+                 if [[ "$version" != *-* ]]; then
+                    short_sha="${GITHUB_SHA:0:7}"
+                    candidate="${version}-nightly.$(date -u +%Y%m%d).${short_sha}"
+                    if [ "${#candidate}" -gt 32 ]; then
+                       candidate="${version}-nightly.$(date -u +%y%m%d).${short_sha}"
+                    fi
+                    version="$candidate"
+                 fi
+                 prerelease="true"
+                 make_latest="false"
+                 release_name="ScoreSaber Quest ${version} (Nightly)"
+              else
+                 release_name="ScoreSaber Quest ${version}"
+              fi
+
+              if [ "${#version}" -gt 32 ]; then
+                 echo "Resolved version exceeds 32-character upload build limit: $version" >&2
+                 exit 1
+              fi
+
+              qpm package edit --version "$version"
+              echo "Resolved Version: $version"
+              echo "Release Name: $release_name"
+              echo "Prerelease: $prerelease"
+              echo "Make Latest: $make_latest"
+              echo "version=$version" >> "$GITHUB_OUTPUT"
+              echo "release_name=$release_name" >> "$GITHUB_OUTPUT"
+              echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+              echo "make_latest=$make_latest" >> "$GITHUB_OUTPUT"
 
          - name: Read build metadata
            id: build-metadata
@@ -227,12 +275,12 @@ jobs:
            if: inputs.release
            uses: softprops/action-gh-release@v2
            with:
-              tag_name: v${{ inputs.version }}
+              tag_name: v${{ steps.release-config.outputs.version }}
               target_commitish: ${{ github.sha }}
-              name: ScoreSaber Quest ${{ inputs.version }}
+              name: ${{ steps.release-config.outputs.release_name }}
               body: ${{ inputs.release_body }}
-              prerelease: ${{ inputs.prerelease }}
-              make_latest: ${{ inputs.make_latest }}
+              prerelease: ${{ steps.release-config.outputs.prerelease == 'true' }}
+              make_latest: ${{ steps.release-config.outputs.make_latest == 'true' }}
               files: |
                  ./${{ env.qmodName }}.qmod
                  ./build/${{ steps.libname.outputs.NAME }}

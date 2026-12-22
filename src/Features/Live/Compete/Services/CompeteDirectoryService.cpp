@@ -420,7 +420,7 @@ namespace ScoreSaber::Features::Live::Compete::Services
             .state = FormatRoomState(room.State),
             .playerListMode = room.RosterMode == "TEAM" ? Domain::CompetePlayerListMode::Teams : Domain::CompetePlayerListMode::Regular,
             .teams = BuildTeams(room.Members),
-            .song = ToSong(room.SelectedSong, cancellationToken),
+            .song = room.SelectedSong.has_value() ? ToSong(*room.SelectedSong, cancellationToken) : nullptr,
             .players = std::move(players),
             .playerCount = ToInt(room.PlayerCount),
         };
@@ -429,20 +429,24 @@ namespace ScoreSaber::Features::Live::Compete::Services
     Domain::CompetePlayer CompeteDirectoryService::ToDomain(const LivePlayerRoomDetailsMembersItem& member)
     {
         std::string teamId = member.TeamId.has_value() ? TeamIdString(*member.TeamId) : "";
-        std::string playerId = !member.PlayerId.empty() ? member.PlayerId : member.Player.Id;
+        std::string playerId = !member.PlayerId.empty() ? member.PlayerId : (member.Player.has_value() ? member.Player->Id : "");
         std::string localPlayerId = _gameSessionService->GetLocalPlayerId();
         bool isLocalPlayer = !localPlayerId.empty() && localPlayerId == playerId;
 
+        std::string playerName = member.Player.has_value() ? member.Player->Name : "";
+        std::string playerAvatar = member.Player.has_value() ? member.Player->Avatar : "";
+
         return {
-            .name = !member.Player.Name.empty() ? member.Player.Name
-                    : !playerId.empty()         ? playerId
-                                                : "Player",
+            .name = !playerName.empty() ? playerName
+                    : !playerId.empty() ? playerId
+                                        : "Player",
             .status = FormatMemberStatus(member),
             .teamId = teamId,
             .isLocalPlayer = isLocalPlayer,
             .playerId = playerId,
             .isBot = member.IsBot,
-            .avatarUrl = member.Player.Avatar,
+            .avatarUrl = playerAvatar,
+            .isActive = member.Connected,
         };
     }
 

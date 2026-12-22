@@ -14,5 +14,6 @@ namespace ScoreSaber::Core::Gameplay::ScoreSaberGameplayModifiers
     };
 
     GameplayModifiersMap FromCodes(const std::vector<std::string>& modifiers, bool isPositiveModifiersEnabled);
+    double TotalMultiplierForCodes(const std::vector<std::string>& modifiers, bool isPositiveModifiersEnabled);
     std::vector<std::string> ToCodeList(GlobalNamespace::GameplayModifiers* gameplayModifiers, float energy);
 }

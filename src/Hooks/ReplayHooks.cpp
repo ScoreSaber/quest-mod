@@ -28,7 +28,7 @@
 #include <GlobalNamespace/StandardGameplayInstaller.hpp>
 #include <GlobalNamespace/ScoreModel.hpp>
 #include <GlobalNamespace/StandardLevelGameplayManager.hpp>
-#include <GlobalNamespace/UnityXRHelper.hpp>
+#include <GlobalNamespace/UnityXRSystemState.hpp>
 #include <GlobalNamespace/VariableMovementDataProvider.hpp>
 #include "Data/Private/Settings.hpp"
 #include "Features/Replays/Playback/ReplayCutEffects.hpp"
@@ -167,7 +167,7 @@ namespace ScoreSaber::ReplaySystem::Playback::CutSoundEffectBuffer
 
     NoteCutSoundEffectManager* CurrentManager()
     {
-        if (!_spawnEffectManager.isAlive())
+        if (!_spawnEffectManager)
         {
             Reset();
             return nullptr;
@@ -189,11 +189,11 @@ namespace ScoreSaber::ReplaySystem::Playback::CutSoundEffectBuffer
         }
 
         std::erase_if(_effects, [](const auto& effect) {
-            return !effect.isAlive();
+            return !effect;
         });
 
         auto existing = std::find_if(_effects.begin(), _effects.end(), [noteController](const auto& effect) {
-            return effect.isAlive() && effect.ptr() == noteController;
+            return effect && effect.ptr() == noteController;
         });
         if (existing != _effects.end())
         {
@@ -304,10 +304,10 @@ namespace ScoreSaber::ReplaySystem::Playback::CutSoundEffectBuffer
         {
             auto noteController = PopEffect();
             auto manager = Manager();
-            if (manager && noteController.isAlive())
+            if (manager && noteController)
             {
                 SetFlushing(true);
-                Hook_NoteCutSoundEffectManager_HandleNoteWasSpawned::NoteCutSoundEffectManager_HandleNoteWasSpawned(manager, noteController.ptr());
+                hook_NoteCutSoundEffectManager_HandleNoteWasSpawned::NoteCutSoundEffectManager_HandleNoteWasSpawned(manager, noteController.ptr());
                 SetFlushing(false);
             }
 
@@ -340,18 +340,18 @@ MAKE_AUTO_HOOK_MATCH(GoodCutScoringElement_Init, &::GlobalNamespace::GoodCutScor
 // quest stand-in for PC AntiInterrupt (prefix on PauseController.HandleHMDUnmounted).
 // HandleHMDUnmounted is a 4-byte tail-call stub and can't be trampoline-hooked,
 // so suppress the unmounted handlers at the raiser instead.
-MAKE_AUTO_HOOK_MATCH(UnityXRHelper_set_userPresence, &UnityXRHelper::set_userPresence, void, UnityXRHelper* self, bool value)
+MAKE_AUTO_HOOK_MATCH(UnityXRSystemState_SetUserPresence, &UnityXRSystemState::SetUserPresence, void, UnityXRSystemState* self, bool newUserPresence)
 {
-    if (!ScoreSaber::ReplaySystem::ReplayStateRegistry::IsPlaybackEnabled())
+    if (!ScoreSaber::ReplaySystem::ReplayStateRegistry::IsPlaybackEnabled() || newUserPresence)
     {
-        UnityXRHelper_set_userPresence(self, value);
+        UnityXRSystemState_SetUserPresence(self, newUserPresence);
         return;
     }
 
-    auto unmountedHandlers = self->hmdUnmountedEvent;
-    self->hmdUnmountedEvent = nullptr;
-    UnityXRHelper_set_userPresence(self, value);
-    self->hmdUnmountedEvent = unmountedHandlers;
+    auto stateChangeHandlers = self->_onChangeStateEvent;
+    self->_onChangeStateEvent = nullptr;
+    UnityXRSystemState_SetUserPresence(self, newUserPresence);
+    self->_onChangeStateEvent = stateChangeHandlers;
 }
 
 MAKE_AUTO_HOOK_MATCH(GameNoteController_HandleCut_Event, &GameNoteController::HandleCut,
@@ -488,7 +488,7 @@ MAKE_AUTO_HOOK_MATCH(ScoreController_LateUpdate, &ScoreController::LateUpdate, v
             }
             self->_scoringElementsToRemove->Add(scoringElement2);
             bool canNotifyFinished = scoringElement2->noteData;
-            if (auto goodCut = il2cpp_utils::try_cast<GoodCutScoringElement>(scoringElement2).value_or(nullptr))
+            if (auto goodCut = i2c::try_cast<GoodCutScoringElement*>(scoringElement2))
             {
                 canNotifyFinished = scoringElement2->noteData &&
                                     goodCut->_cutScoreBuffer &&

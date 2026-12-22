@@ -1,8 +1,9 @@
 #pragma once
+#include <beatsaber-hook/shared/listw.hpp>
 
 #include "Core/Presentation/ScoreSaberUIMaterials.hpp"
 #include "Features/Live/Compete/Domain/CompeteRoom.hpp"
-#include "Features/Players/Profile/PlayerProfileModal.hpp"
+#include "Features/Players/Profile/ProfileDetailView.hpp"
 
 #include <HMUI/ViewController.hpp>
 #include <TMPro/TextMeshProUGUI.hpp>
@@ -22,7 +23,7 @@ DECLARE_CLASS_CODEGEN(ScoreSaber::Features::Live::Compete::UI::ViewControllers::
     DECLARE_INSTANCE_FIELD_PRIVATE(UnityW<UnityEngine::GameObject>, emptyStateObject);
     DECLARE_INSTANCE_FIELD_PRIVATE(UnityW<TMPro::TextMeshProUGUI>, teamOneNameText);
     DECLARE_INSTANCE_FIELD_PRIVATE(UnityW<TMPro::TextMeshProUGUI>, teamTwoNameText);
-    DECLARE_INSTANCE_FIELD_PRIVATE(UnityW<::ScoreSaber::UI::Other::PlayerProfileModal>, profileModal);
+    DECLARE_INSTANCE_FIELD_PRIVATE(UnityW<Players::Profile::ProfileDetailView>, profileModal);
     DECLARE_INSTANCE_FIELD_PRIVATE(Core::Presentation::ScoreSaberUIMaterials*, _materials);
     DECLARE_INSTANCE_FIELD_PRIVATE_DEFAULT(ListW<System::Object*>, players, ListW<System::Object*>::New());
     DECLARE_INSTANCE_FIELD_PRIVATE_DEFAULT(ListW<System::Object*>, teamOnePlayers, ListW<System::Object*>::New());

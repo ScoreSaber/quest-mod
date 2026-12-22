@@ -1,4 +1,5 @@
 #pragma once
+#include <System/Object.hpp>
 
 #include "Features/Replays/Format/ReplayFile.hpp"
 #include "Utils/DelegateUtils.hpp"

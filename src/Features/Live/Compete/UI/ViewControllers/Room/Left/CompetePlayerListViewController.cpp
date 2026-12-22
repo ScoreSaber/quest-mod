@@ -80,8 +80,14 @@ namespace ScoreSaber::Features::Live::Compete::UI::ViewControllers::Room::Left
             _teamTwo = FallbackTeamTwo;
         }
 
-        for (auto& player : room.players)
+        int activeCount = 0;
+        for (const auto& player : room.players)
         {
+            if (!player.isActive)
+            {
+                continue;
+            }
+            ++activeCount;
             auto cell = Cells::CompetePlayerCell::Create(player, _materials, [this](const std::string& playerId, const std::string& name) { ShowProfile(playerId, name); });
             if (_teamMode)
             {
@@ -100,7 +106,7 @@ namespace ScoreSaber::Features::Live::Compete::UI::ViewControllers::Room::Left
             players->Add(cell);
         }
 
-        _hasPlayers = !room.players.empty();
+        _hasPlayers = activeCount > 0;
         ApplyTeamNames();
         ApplyVisibility();
         ReloadPlayers();
@@ -113,14 +119,16 @@ namespace ScoreSaber::Features::Live::Compete::UI::ViewControllers::Room::Left
             return;
         }
 
-        // quest modal fetches and presents its own loading state; pc pre-seeds the
-        // profile view with the clicked name before awaiting the fetch
         if (!profileModal)
         {
-            profileModal = ::ScoreSaber::UI::Other::PlayerProfileModal::Create(transform);
+            profileModal = Players::Profile::ProfileDetailView::Create(transform);
         }
 
-        profileModal->Show(playerId);
+        if (profileModal)
+        {
+            profileModal->Show();
+            profileModal->ShowProfile(playerId);
+        }
     }
 
     void CompetePlayerListViewController::ApplyTeamNames()
@@ -156,9 +164,9 @@ namespace ScoreSaber::Features::Live::Compete::UI::ViewControllers::Room::Left
 
     void CompetePlayerListViewController::ReloadPlayers()
     {
-        ReloadList(playerList.unsafePtr());
-        ReloadList(teamOnePlayerList.unsafePtr());
-        ReloadList(teamTwoPlayerList.unsafePtr());
+        ReloadList(playerList.unsafe_ptr());
+        ReloadList(teamOnePlayerList.unsafe_ptr());
+        ReloadList(teamTwoPlayerList.unsafe_ptr());
         MoveTeamOneScrollbarToLeft();
     }
 
@@ -181,7 +189,7 @@ namespace ScoreSaber::Features::Live::Compete::UI::ViewControllers::Room::Left
             return;
         }
 
-        auto scrollbar = il2cpp_utils::try_cast<UnityEngine::RectTransform>(parent.unsafePtr()).value_or(nullptr);
+        auto scrollbar = i2c::try_cast<UnityEngine::RectTransform*>(parent.unsafe_ptr());
         if (!scrollbar)
         {
             return;

@@ -1,12 +1,12 @@
 #pragma once
 
-#include <GlobalNamespace/BeatmapCharacteristicSO.hpp>
 #include <GlobalNamespace/BeatmapLevelLoader.hpp>
 #include <GlobalNamespace/BeatmapLevel.hpp>
 #include <GlobalNamespace/BeatmapKey.hpp>
 #include <GlobalNamespace/BeatmapDataLoader.hpp>
 #include <GlobalNamespace/BeatmapLevelsEntitlementModel.hpp>
 #include <GlobalNamespace/BeatmapLevelsModel.hpp>
+#include <System/String.hpp>
 #include <functional>
 #include <System/Collections/Generic/Dictionary_2.hpp>
 #include <custom-types/shared/macros.hpp>
@@ -20,15 +20,16 @@ namespace std {
     template<>
     struct hash<SafeValueType<GlobalNamespace::BeatmapKey>> {
         size_t operator()(const SafeValueType<GlobalNamespace::BeatmapKey> &key) const {
-            auto hashA = key->beatmapCharacteristic->serializedName->GetHashCode();
-            auto hashB = (int)key->difficulty;
-            auto hashC = key->levelId->GetHashCode();
+            auto hashA = static_cast<int>(key->characteristic);
+            auto hashB = static_cast<int>(key->difficulty);
+            auto hashC = key->levelId ? key->levelId->GetHashCode() : 0;
+            auto hashD = static_cast<int>(key->gameplayType);
             std::size_t combinedHash = 0;
             combinedHash ^= static_cast<std::size_t>(hashA) + 0x9e3779b97f4a7c15ULL + (combinedHash << 6) + (combinedHash >> 2);
             combinedHash ^= static_cast<std::size_t>(hashB) + 0x9e3779b97f4a7c15ULL + (combinedHash << 6) + (combinedHash >> 2);
             combinedHash ^= static_cast<std::size_t>(hashC) + 0x9e3779b97f4a7c15ULL + (combinedHash << 6) + (combinedHash >> 2);
+            combinedHash ^= static_cast<std::size_t>(hashD) + 0x9e3779b97f4a7c15ULL + (combinedHash << 6) + (combinedHash >> 2);
             return combinedHash;
-            //return const_cast<GlobalNamespace::BeatmapKey&>(key).GetHashCode(); // how on earth is this stripped???????????
         }
     };
 

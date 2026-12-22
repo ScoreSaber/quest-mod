@@ -17,17 +17,7 @@ namespace ScoreSaber::ReplaySystem
     void ReplayPlaybackContext::UseCurrentState()
     {
         _beatmapLevel = ReplayStateRegistry::Current.currentBeatmapLevel.ptr();
-        if (ReplayStateRegistry::Current.currentBeatmapKey)
-        {
-            _beatmapKey = *ReplayStateRegistry::Current.currentBeatmapKey;
-        }
-        else
-        {
-            _beatmapKey = GlobalNamespace::BeatmapKey();
-        }
-
         _playerName = ReplayStateRegistry::Current.currentPlayerName;
-        _modifiers = ReplayStateRegistry::Current.currentModifiers;
         _isLegacyReplay = ReplayStateRegistry::Current.isLegacyReplay;
         _isPlaybackEnabled = ReplayStateRegistry::Current.isPlaybackEnabled;
         _replayFile = ReplayStateRegistry::Current.loadedReplayFile;
@@ -53,34 +43,9 @@ namespace ScoreSaber::ReplaySystem
         return _beatmapLevel.ptr();
     }
 
-    GlobalNamespace::BeatmapKey ReplayPlaybackContext::GetBeatmapKey() const
-    {
-        if (_beatmapKey)
-        {
-            return *_beatmapKey;
-        }
-
-        return GlobalNamespace::BeatmapKey();
-    }
-
     const std::u16string& ReplayPlaybackContext::GetPlayerName() const
     {
         return _playerName;
-    }
-
-    const std::string& ReplayPlaybackContext::GetModifiers() const
-    {
-        return _modifiers;
-    }
-
-    float ReplayPlaybackContext::GetInitialTimeScale() const
-    {
-        if (!_replayFile || _replayFile->noteKeyframes.empty())
-        {
-            return 1.0f;
-        }
-
-        return _replayFile->noteKeyframes.front().TimeSyncTimescale;
     }
 
     bool ReplayPlaybackContext::HasModifier(std::string_view modifier) const

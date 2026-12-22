@@ -12,12 +12,13 @@
 #include <GlobalNamespace/SaberType.hpp>
 #include <GlobalNamespace/SaberTypeObject.hpp>
 #include <GlobalNamespace/ScoringElement.hpp>
+#include <System/Collections/Generic/List_1.hpp>
 #include "Features/Replays/Format/ReplayFile.hpp"
 #include <UnityEngine/Mathf.hpp>
 #include <UnityEngine/Transform.hpp>
 #include "logging.hpp"
 #include <algorithm>
-#include <metacore/shared/internals.hpp>
+#include <metacore-bs/shared/internals.hpp>
 
 using namespace UnityEngine;
 using namespace ScoreSaber::Data::Private;
@@ -173,9 +174,9 @@ namespace ScoreSaber::ReplaySystem::Playback
                                                             noteController->inverseWorldRotation,
                                                             noteTransform->rotation,
                                                             noteTransform->position,
-                                                            il2cpp_utils::try_cast<GlobalNamespace::ISaberMovementData>(correctSaber->movementDataForLogic).value_or(nullptr));
+                                                            i2c::try_cast<GlobalNamespace::ISaberMovementData*>(correctSaber->movementDataForLogic));
             _recognizedNoteCutInfos.emplace_back(noteCutInfo, activeEvent);
-            noteController->SendNoteWasCutEvent(byref(noteCutInfo));
+            noteController->SendNoteWasCutEvent(by_ref(noteCutInfo));
             return true;
         }
         return false;
@@ -281,7 +282,7 @@ namespace ScoreSaber::ReplaySystem::Playback
             ratingCounter->_afterCutRating = activeEvent.AfterCutRating;
             ratingCounter->_beforeCutRating = activeEvent.BeforeCutRating;
 
-            cutScoreBuffer->HandleSaberSwingRatingCounterDidFinish(il2cpp_utils::try_cast<GlobalNamespace::ISaberSwingRatingCounter>(ratingCounter).value_or(nullptr));
+            cutScoreBuffer->HandleSaberSwingRatingCounterDidFinish(i2c::try_cast<GlobalNamespace::ISaberSwingRatingCounter*>(ratingCounter));
             scoringElement->isFinished = true;
         }
     }

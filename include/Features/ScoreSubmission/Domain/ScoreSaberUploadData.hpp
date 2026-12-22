@@ -1,6 +1,6 @@
 #pragma once
 #include "Utils/StringUtils.hpp"
-#include <beatsaber-hook/shared/config/rapidjson-utils.hpp>
+#include <beatsaber-hook/shared/rapidjson.hpp>
 #include <paper2_scotland2/shared/string_convert.hpp>
 
 #include <iostream>

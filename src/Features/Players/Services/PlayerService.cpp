@@ -3,7 +3,6 @@
 #include "Features/Players/Services/GameSessionService.hpp"
 
 #include <bsml/shared/Helpers/getters.hpp>
-#include <utility>
 
 namespace ScoreSaber::Services::PlayerService
 {
@@ -15,28 +14,6 @@ namespace ScoreSaber::Services::PlayerService
         }
     }
 
-    void AuthenticateUser(std::function<void(LoginStatus)> finished)
-    {
-        auto gameSessionService = GetGameSessionService();
-        if (gameSessionService)
-        {
-            gameSessionService->EnsureAuthenticated(false, std::move(finished));
-        }
-        else if (finished)
-        {
-            finished(LoginStatus::Error);
-        }
-    }
-
-    void UpdatePlayerInfo()
-    {
-        auto gameSessionService = GetGameSessionService();
-        if (gameSessionService)
-        {
-            gameSessionService->UpdatePlayerInfo();
-        }
-    }
-
     void OnSoftRestart()
     {
         auto gameSessionService = GetGameSessionService();
@@ -44,12 +21,6 @@ namespace ScoreSaber::Services::PlayerService
         {
             gameSessionService->OnSoftRestart();
         }
-    }
-
-    std::string GetLocalPlayerId()
-    {
-        auto gameSessionService = GetGameSessionService();
-        return gameSessionService ? gameSessionService->GetLocalPlayerId() : "";
     }
 
     StringW GetLocalPlayerName()

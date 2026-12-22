@@ -72,12 +72,12 @@ namespace ScoreSaber::Features::Live::Replay
         double accuracy = 0.0;
         if (_lastMaxScore > 0)
         {
-            accuracy = std::clamp(static_cast<double>(results->modifiedScore) / _lastMaxScore, 0.0, 1.0);
+            accuracy = std::clamp(static_cast<double>(results->score.modified) / _lastMaxScore, 0.0, 1.0);
         }
 
         V1::ReplayScoreSummary summary{};
-        summary.Score = ToUint(results->multipliedScore);
-        summary.ModifiedScore = ToUint(results->modifiedScore);
+        summary.Score = ToUint(results->score.multiplied);
+        summary.ModifiedScore = ToUint(results->score.modified);
         summary.MaxScore = _lastMaxScore;
         summary.Accuracy = accuracy;
         summary.Combo = ToUint(results->maxCombo);
@@ -85,7 +85,7 @@ namespace ScoreSaber::Features::Live::Replay
         summary.FullCombo = results->fullCombo;
         summary.GoodCuts = ToUint(results->goodCutsCount);
         summary.BadCuts = ToUint(results->badCutsCount);
-        summary.MissedNotes = ToUint(results->missedCount);
+        summary.MissedNotes = ToUint(results->missedCutsCount);
         return summary;
     }
 

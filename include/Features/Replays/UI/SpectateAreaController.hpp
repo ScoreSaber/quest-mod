@@ -1,4 +1,6 @@
 #pragma once
+#include <beatsaber-hook/shared/stringw.hpp>
+#include <System/Object.hpp>
 
 #include <GlobalNamespace/GameNoteController.hpp>
 #include <System/IDisposable.hpp>

@@ -1,9 +1,8 @@
 #include "Features/Live/Compete/UI/Cells/CompetePlayerCell.hpp"
 
+#include "Core/Presentation/ScoreSaberAssets.hpp"
 #include "Features/Live/Compete/UI/Cells/CompeteListRowCell.hpp"
-#include "Sprites.hpp"
 
-#include <bsml/shared/BSML-Lite.hpp>
 #include <bsml/shared/BSML/Components/ClickableImage.hpp>
 #include <bsml/shared/BSML/Components/ClickableText.hpp>
 #include <bsml/shared/Helpers/utilities.hpp>
@@ -54,11 +53,9 @@ namespace ScoreSaber::Features::Live::Compete::UI::Cells
                 image->material = _materials->RoundedImageMaterial();
             }
 
-            // pc binds avatar-url and falls back to the bundled user.png; quest loads
-            // through bsml utilities with the oculus default sprite as the fallback
             if (player.avatarUrl.empty())
             {
-                image->sprite = BSML::Lite::Base64ToSprite(oculus_base64);
+                ScoreSaber::Core::Presentation::ScoreSaberAssets::SetImageResource(image, "ScoreSaber.Resources.user.png");
             }
             else
             {
@@ -70,7 +67,7 @@ namespace ScoreSaber::Features::Live::Compete::UI::Cells
         {
             // resolve the data object at click time; reused cells swap dataObject
             auto clickHandler = [cell]() {
-                auto data = il2cpp_utils::try_cast<CompetePlayerCell>(cell->dataObject).value_or(nullptr);
+                auto data = i2c::try_cast<CompetePlayerCell*>(cell->dataObject);
                 if (data)
                 {
                     data->ProfileClicked();

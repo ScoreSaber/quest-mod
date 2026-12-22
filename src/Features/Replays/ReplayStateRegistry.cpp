@@ -14,11 +14,6 @@ namespace ScoreSaber::ReplaySystem::ReplayStateRegistry
         return Current.isPlaybackEnabled && !Current.isLegacyReplay;
     }
 
-    bool IsLegacyPlaybackEnabled()
-    {
-        return Current.isPlaybackEnabled && Current.isLegacyReplay;
-    }
-
     void Use(ReplayState replayState)
     {
         Current.Reset();

@@ -1,3 +1,4 @@
+#include <beatsaber-hook/shared/listw.hpp>
 #include "Utils/StringUtils.hpp"
 
 #include "Features/Leaderboards/Domain/InternalLeaderboard.hpp"
@@ -8,7 +9,7 @@
 #include "Features/Leaderboards/Services/LeaderboardService.hpp"
 
 #include <UnityEngine/Networking/UnityWebRequest.hpp>
-#include <beatsaber-hook/shared/config/rapidjson-utils.hpp>
+#include <beatsaber-hook/shared/rapidjson.hpp>
 #include "logging.hpp"
 #include "static.hpp"
 #include <paper2_scotland2/shared/string_convert.hpp>
@@ -23,7 +24,7 @@ namespace ScoreSaber::Services::LeaderboardService
     {
         auto scores = ListW<LeaderboardTableView::ScoreData*>::New();
         scores->Add(LeaderboardTableView::ScoreData::New_ctor(0, error, 0, false));
-        auto internalLeaderboard = Data::InternalLeaderboard(scores, {});
+        auto internalLeaderboard = Data::InternalLeaderboard(scores);
         internalLeaderboard.leaderboardNotFound = leaderboardNotFound;
         return internalLeaderboard;
     }
@@ -32,8 +33,6 @@ namespace ScoreSaber::Services::LeaderboardService
                                                    int page, bool filterAroundCountry, int maxScore, ScoreSaber::ReplaySystem::ReplayStorageService* replayStorageService)
     {
         auto scores = ListW<LeaderboardTableView::ScoreData*>::New();
-        auto modifiers = ListW<GameplayModifierParamsSO*>::New();
-        std::vector<std::string> profilePictures;
         Data::LeaderboardMap leaderboardMap(currentLeaderboard, beatmapLevel, beatmapKey, maxScore, replayStorageService);
 
         for (auto& score : currentLeaderboard.scores.items)
@@ -44,7 +43,6 @@ namespace ScoreSaber::Services::LeaderboardService
             std::u16string result = Resize(leaderboardPlayerInfo.name.value_or(u"unknown") + formattedScore + formattedPP, 75);
             INFO("score: {:d}, rank: {:d}", score.modifiedScore, score.rank);
             scores->Add(LeaderboardTableView::ScoreData::New_ctor(score.modifiedScore, result, score.rank, false));
-            profilePictures.push_back(leaderboardPlayerInfo.profilePicture);
         }
 
         if (scores.size() == 0)
@@ -52,9 +50,9 @@ namespace ScoreSaber::Services::LeaderboardService
             if (scope == PlatformLeaderboardsModel::ScoresScope::AroundPlayer && !filterAroundCountry)
                 scores->Add(LeaderboardTableView::ScoreData::New_ctor(0, "You haven't set a score on this leaderboard", 0, false));
 
-            return Data::InternalLeaderboard(scores, profilePictures, std::make_optional<Data::LeaderboardSnapshot>(std::move(currentLeaderboard)), std::make_optional<Data::LeaderboardMap>(std::move(leaderboardMap)));
+            return Data::InternalLeaderboard(scores, std::make_optional<Data::LeaderboardSnapshot>(std::move(currentLeaderboard)), std::make_optional<Data::LeaderboardMap>(std::move(leaderboardMap)));
         }
 
-        return Data::InternalLeaderboard(scores, profilePictures, std::make_optional<Data::LeaderboardSnapshot>(std::move(currentLeaderboard)), std::make_optional<Data::LeaderboardMap>(std::move(leaderboardMap)));
+        return Data::InternalLeaderboard(scores, std::make_optional<Data::LeaderboardSnapshot>(std::move(currentLeaderboard)), std::make_optional<Data::LeaderboardMap>(std::move(leaderboardMap)));
     }
 } // namespace ScoreSaber::Services::LeaderboardService

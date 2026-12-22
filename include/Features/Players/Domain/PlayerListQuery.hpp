@@ -18,9 +18,9 @@ namespace ScoreSaber::Data
     struct PlayerListQuery
     {
         int page = 1;
-        int limit = 5;
+        int limit = 8;
         PlayerQueryScope scope = PlayerQueryScope::Global;
         std::string countries;
-        std::optional<int> realmId;
+        std::string search;
     };
 }

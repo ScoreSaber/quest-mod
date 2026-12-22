@@ -3,7 +3,6 @@
 #include "Features/Leaderboards/Domain/ScoreSaberBeatmapKey.hpp"
 #include "Services/FileService.hpp"
 
-#include <GlobalNamespace/BeatmapCharacteristicSO.hpp>
 #include <GlobalNamespace/BeatmapDifficultySerializedMethods.hpp>
 
 #include <cmath>
@@ -27,7 +26,7 @@ namespace ScoreSaber::Data
             }
 
             std::string levelHash = ScoreSaber::Utils::ScoreSaberBeatmapKey::GetSongHash(parent.beatmapKey);
-            std::string characteristic = parent.beatmapKey.beatmapCharacteristic->serializedName;
+            std::string characteristic = ScoreSaber::Utils::ScoreSaberBeatmapKey::GetCharacteristicName(parent.beatmapKey);
             std::string songName = parent.beatmapLevel->songName;
             std::string difficultyName = GlobalNamespace::BeatmapDifficultySerializedMethods::SerializedName(parent.beatmapKey.difficulty);
             return ScoreSaber::Services::FileService::GetReplayFileName(levelHash, difficultyName, characteristic, playerId, songName);
@@ -37,14 +36,35 @@ namespace ScoreSaber::Data
     ScoreMap::ScoreMap(Score score,
                        LeaderboardInfoMap parent,
                        int maxScore,
-                       ScoreSaber::ReplaySystem::ReplayStorageService* replayStorageService)
+                       ScoreSaber::ReplaySystem::ReplayStorageService* replayStorageService,
+                       std::optional<double> accuracyOverridePercent,
+                       std::shared_ptr<Features::LocalPlays::Domain::LocalPlayRecord> localRecord,
+                       bool isPlayerPlayHistory,
+                       bool hasLocalPlayReplay)
         : score(std::move(score)),
-          parent(std::move(parent))
+          parent(std::move(parent)),
+          localRecord(std::move(localRecord)),
+          isPlayerPlayHistory(isPlayerPlayHistory)
     {
         modifierText = this->score.modifiers;
-        accuracy = maxScore > 0 ? RoundAccuracy((static_cast<double>(this->score.baseScore) / static_cast<double>(maxScore)) * 100.0) : 0.0;
+        if (accuracyOverridePercent.has_value())
+        {
+            accuracy = RoundAccuracy(*accuracyOverridePercent);
+        }
+        else
+        {
+            accuracy = maxScore > 0 ? RoundAccuracy((static_cast<double>(this->score.baseScore) / static_cast<double>(maxScore)) * 100.0) : 0.0;
+        }
         replayFileName = GetReplayFileName(this->parent, this->score);
-        hasLocalReplay = replayStorageService && replayStorageService->LocalReplayExists(this->parent.beatmapLevel, this->parent.beatmapKey, this->score, replayFileName);
+        bool storageHasReplay = replayStorageService &&
+                                replayStorageService->LocalReplayExists(this->parent.beatmapLevel, this->parent.beatmapKey, this->score, replayFileName);
+        hasLocalReplay = hasLocalPlayReplay ||
+                         (!isPlayerPlayHistory && storageHasReplay) ||
+                         (isPlayerPlayHistory && this->score.personalBest && storageHasReplay);
+        if (hasLocalReplay)
+        {
+            this->score.hasReplay = true;
+        }
     }
 
     bool ScoreMap::HasReplay() const

@@ -10,6 +10,7 @@
 #include "Features/Players/Domain/GameSession.hpp"
 #include "Features/Players/Domain/Player.hpp"
 #include "Features/Players/Domain/PlayerListQuery.hpp"
+#include "Features/Players/Domain/PlayerPlay.hpp"
 #include "Features/ScoreSubmission/Domain/ScoreUploadResult.hpp"
 
 #include <optional>
@@ -25,9 +26,14 @@ namespace ScoreSaber::Core::Api
 
         Data::GameAuthenticationResult AuthenticateGame(const Data::GameAuthenticationRequest& request);
         Data::Private::ScoreUploadResult UploadScore(const Data::GameSession& session, const std::string& uploadData, const std::string& uploadVersionHash, const std::vector<char>& replay);
-        Data::LeaderboardSnapshot GetLeaderboard(const Data::LeaderboardQuery& query, const Data::GameSession* session = nullptr);
-        Paging::PagedResult<Data::Player> GetPlayers(const Data::PlayerListQuery& query, const Data::GameSession* session = nullptr);
-        Data::Player GetPlayerProfile(const std::string& playerId, bool full, std::optional<int> realmId = std::nullopt);
+        Data::LeaderboardSnapshot GetLeaderboard(const Data::LeaderboardQuery& query);
+        Data::LeaderboardDetails GetLeaderboardDetails(const Data::LeaderboardQuery& query);
+        Paging::PagedResult<Data::Player> GetPlayers(const Data::PlayerListQuery& query);
+        Data::Player GetPlayerProfile(const std::string& playerId, bool full = true);
+        Paging::PagedResult<Data::PlayerPlay> GetPlayerPlays(const std::string& playerId, Data::PlayerPlaysTab tab, int page, int limit, const std::string& search = "");
+        Paging::PagedResult<Data::PlayerPlay> GetPlayerLeaderboardPlays(const std::string& playerId, int leaderboardId, int page, int limit);
+        std::vector<Generated::RealmSummary> GetRealms(const Data::GameSession* session = nullptr);
+        Generated::ScoreStatsResponse GetScoreStats(int scoreId);
         Generated::MapDetailsResponse GetMapById(int mapId);
         Generated::MapDetailsResponse GetMapByHash(const std::string& hash);
         std::vector<Generated::LivePlayerTournamentSummary> ListLivePlayerTournaments(const Data::GameSession& session);

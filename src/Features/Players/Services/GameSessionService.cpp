@@ -7,6 +7,7 @@
 #include "Features/Players/Domain/GameAuthenticationResult.hpp"
 #include "Features/Players/Domain/LocalPlayerInfo.hpp"
 #include "Features/Players/Services/LocalPlayerPanelSession.hpp"
+#include "Features/Realms/RealmSelection.hpp"
 #include "Utils/AsyncUtils.hpp"
 #include "Utils/Event.hpp"
 #include "Utils/SafePtr.hpp"
@@ -16,12 +17,14 @@
 
 #include <System/Action.hpp>
 #include <System/IO/Directory.hpp>
-#include <beatsaber-hook/shared/config/rapidjson-utils.hpp>
+#include <beatsaber-hook/shared/rapidjson.hpp>
 #include <bsml/shared/Helpers/getters.hpp>
 #include <custom-types/shared/delegate.hpp>
 #include <paper2_scotland2/shared/string_convert.hpp>
 
+#include <chrono>
 #include <mutex>
+#include <thread>
 #include <utility>
 
 using namespace StringUtils;
@@ -58,13 +61,41 @@ namespace ScoreSaber::Features::Players::Services
             Finished
         } authState;
         int authGeneration = 0;
+        int playerInfoLoopGeneration = 0;
         std::vector<std::function<void(LoginStatus)>> finishedCallbacks;
+
+        std::optional<Data::GameSession> BuildGameSessionLocked()
+        {
+            if (playerInfo.loginStatus != LoginStatus::Success)
+                return std::nullopt;
+
+            Data::GameSession session;
+            session.playerId = playerInfo.localPlayerData.id;
+            if (playerInfo.localPlayerInfo.has_value() && !playerInfo.localPlayerInfo->playerName.empty())
+                session.playerName = playerInfo.localPlayerInfo->playerName;
+            else
+                session.playerName = playerInfo.localPlayerData.plainName;
+            session.sessionId = playerInfo.serverKey;
+            session.sessionKey = playerInfo.playerKey;
+            session.uploadTrust = playerInfo.uploadTrust;
+
+            if (!session.IsAuthenticated())
+                return std::nullopt;
+
+            return session;
+        }
 
         void ChangeLoginStatus(LoginStatus loginStatus, std::string statusText)
         {
             playerInfo.loginStatus = loginStatus;
             playerInfo.loginStatusText = statusText;
-            // callers hold authLock; notify on the main thread like PC subscribers expect
+            if (loginStatus == LoginStatus::Error || loginStatus == LoginStatus::None || loginStatus == LoginStatus::Unpaired)
+            {
+                if (auto realms = Features::Realms::RealmSelection::Current())
+                {
+                    realms->Revoke(true);
+                }
+            }
             ScoreSaber::Utils::Async::Main([loginStatus, statusText = std::move(statusText)] {
                 loginStatusChanged.Invoke(loginStatus, statusText);
             });
@@ -161,7 +192,7 @@ namespace ScoreSaber::Features::Players::Services
             return request;
         }
 
-        bool AuthenticateWithScoreSaber(const Data::LocalPlayerInfo& localPlayerInfo, bool updateLocalPlayer, int expectedGeneration = -1)
+        bool AuthenticateWithScoreSaber(const Data::LocalPlayerInfo& localPlayerInfo, bool updateLocalPlayer, int expectedGeneration = -1, bool awaitRealms = false)
         {
             Core::Api::ScoreSaberApiClient apiClient;
             Data::GameAuthenticationResult authResult = apiClient.AuthenticateGame(CreateAuthenticateRequest(localPlayerInfo));
@@ -171,32 +202,63 @@ namespace ScoreSaber::Features::Players::Services
                 return false;
             }
 
-            std::lock_guard lock(authLock);
-            if (expectedGeneration != -1 && expectedGeneration != authGeneration)
+            Data::GameSession newSession = authResult.session.value();
+            bool initialLogin = false;
             {
-                return false;
+                std::lock_guard lock(authLock);
+                if (expectedGeneration != -1 && expectedGeneration != authGeneration)
+                {
+                    return false;
+                }
+                initialLogin = playerInfo.loginStatus != LoginStatus::Success || playerInfo.serverKey.empty() || playerInfo.playerKey.empty();
             }
 
-            playerInfo.playerKey = authResult.session->sessionKey;
-            playerInfo.serverKey = authResult.session->sessionId;
-            playerInfo.uploadTrust = authResult.session->uploadTrust;
-            playerInfo.lastAuthenticatedAtUtc = std::chrono::system_clock::now();
-
-            if (updateLocalPlayer || playerInfo.localPlayerData.id.empty())
+            auto realms = Features::Realms::RealmSelection::Current();
+            if (initialLogin && realms)
             {
-                playerInfo.localPlayerData = Data::Player(localPlayerInfo.playerId);
-                playerInfo.localPlayerData.name = Paper::StringConvert::from_utf8(localPlayerInfo.playerName);
+                realms->RefreshSync(apiClient, newSession, false);
             }
 
-            if (updateLocalPlayer || !playerInfo.localPlayerInfo.has_value())
             {
-                playerInfo.localPlayerInfo = localPlayerInfo;
+                std::lock_guard lock(authLock);
+                if (expectedGeneration != -1 && expectedGeneration != authGeneration)
+                {
+                    return false;
+                }
+
+                playerInfo.playerKey = newSession.sessionKey;
+                playerInfo.serverKey = newSession.sessionId;
+                playerInfo.uploadTrust = newSession.uploadTrust;
+                playerInfo.lastAuthenticatedAtUtc = std::chrono::system_clock::now();
+
+                if (updateLocalPlayer || playerInfo.localPlayerData.id.empty())
+                {
+                    playerInfo.localPlayerData = Data::Player(localPlayerInfo.playerId);
+                    playerInfo.localPlayerData.name = Paper::StringConvert::from_utf8(localPlayerInfo.playerName);
+                }
+
+                if (updateLocalPlayer || !playerInfo.localPlayerInfo.has_value())
+                {
+                    playerInfo.localPlayerInfo = localPlayerInfo;
+                }
+            }
+
+            if (!initialLogin && realms)
+            {
+                if (awaitRealms)
+                {
+                    realms->RefreshSync(apiClient, newSession, true);
+                }
+                else
+                {
+                    realms->RefreshAsync(newSession, true);
+                }
             }
 
             return true;
         }
 
-        void FinishWithError(std::string statusText, int expectedGeneration = -1)
+        void FinishWithStatus(LoginStatus status, std::string statusText, int expectedGeneration = -1)
         {
             {
                 std::lock_guard lock(authLock);
@@ -205,9 +267,9 @@ namespace ScoreSaber::Features::Players::Services
                     return;
                 }
 
-                ChangeLoginStatus(LoginStatus::Error, std::move(statusText));
+                ChangeLoginStatus(status, std::move(statusText));
             }
-            NotifyAuthenticationFinished(LoginStatus::Error, expectedGeneration);
+            NotifyAuthenticationFinished(status, expectedGeneration);
         }
 
     }
@@ -217,49 +279,59 @@ namespace ScoreSaber::Features::Players::Services
         INVOKE_CTOR();
     }
 
+    void GameSessionService::Initialize()
+    {
+        EnsureAuthenticated(false, nullptr);
+    }
+
     GameSessionService::LoginStatus GameSessionService::GetStatus() const
     {
+        std::lock_guard lock(authLock);
         return playerInfo.loginStatus;
+    }
+
+    std::string GameSessionService::GetStatusMessage() const
+    {
+        std::lock_guard lock(authLock);
+        return playerInfo.loginStatusText;
+    }
+
+    bool GameSessionService::HasSavedCredential() const
+    {
+        return ReadLocalPlayerInfo().has_value();
     }
 
     std::string GameSessionService::GetLocalPlayerId() const
     {
+        std::lock_guard lock(authLock);
         return playerInfo.localPlayerData.id;
     }
 
     StringW GameSessionService::GetLocalPlayerName() const
     {
-        return playerInfo.localPlayerData.name;
+        std::u16string name;
+        {
+            std::lock_guard lock(authLock);
+            name = playerInfo.localPlayerData.name;
+        }
+        return StringW(name);
     }
 
     std::string GameSessionService::GetPlayerKey() const
     {
+        std::lock_guard lock(authLock);
         return playerInfo.playerKey;
     }
 
     std::optional<ScoreSaber::Data::GameSession> GameSessionService::GetGameSession() const
     {
-        if (playerInfo.loginStatus != LoginStatus::Success)
-            return std::nullopt;
-
-        Data::GameSession session;
-        session.playerId = playerInfo.localPlayerData.id;
-        if (playerInfo.localPlayerInfo.has_value() && !playerInfo.localPlayerInfo->playerName.empty())
-            session.playerName = playerInfo.localPlayerInfo->playerName;
-        else
-            session.playerName = playerInfo.localPlayerData.plainName;
-        session.sessionId = playerInfo.serverKey;
-        session.sessionKey = playerInfo.playerKey;
-        session.uploadTrust = playerInfo.uploadTrust;
-
-        if (!session.IsAuthenticated())
-            return std::nullopt;
-
-        return session;
+        std::lock_guard lock(authLock);
+        return BuildGameSessionLocked();
     }
 
     std::optional<ScoreSaber::Data::LocalPlayerInfo> GameSessionService::GetLocalPlayerInfo() const
     {
+        std::lock_guard lock(authLock);
         return playerInfo.localPlayerInfo;
     }
 
@@ -270,6 +342,7 @@ namespace ScoreSaber::Features::Players::Services
 
     std::chrono::system_clock::time_point GameSessionService::LastAuthenticatedAtUtc() const
     {
+        std::lock_guard lock(authLock);
         return playerInfo.lastAuthenticatedAtUtc;
     }
 
@@ -289,7 +362,7 @@ namespace ScoreSaber::Features::Players::Services
         int requestGeneration = 0;
         {
             std::lock_guard lock(authLock);
-            if (!forceRefresh && playerInfo.loginStatus == LoginStatus::Success && GetGameSession().has_value())
+            if (!forceRefresh && playerInfo.loginStatus == LoginStatus::Success && BuildGameSessionLocked().has_value())
             {
                 authenticated = true;
             }
@@ -319,49 +392,96 @@ namespace ScoreSaber::Features::Players::Services
         std::optional<Data::LocalPlayerInfo> localPlayerInfo = ReadLocalPlayerInfo();
         if (!localPlayerInfo.has_value())
         {
-            ERROR("Failed to read player authentication data");
-            FinishWithError("Failed to read player authentication data", requestGeneration);
+            INFO("No saved ScoreSaber Quest credential; waiting for device pairing");
+            FinishWithStatus(LoginStatus::Unpaired, "Sign in to submit scores and track ranks", requestGeneration);
             return;
         }
 
         ScoreSaber::Utils::Async::Run([localPlayerInfo, requestGeneration] {
-            try
+            constexpr int MaxAttempts = 3;
+            bool succeeded = false;
+            for (int attempt = 1; attempt <= MaxAttempts; ++attempt)
             {
-                if (!AuthenticateWithScoreSaber(localPlayerInfo.value(), true, requestGeneration))
-                {
-                    FinishWithError("Failed to authenticate with ScoreSaber! Please restart your game", requestGeneration);
-                    return;
-                }
-
                 {
                     std::lock_guard lock(authLock);
                     if (requestGeneration != authGeneration)
                     {
                         return;
                     }
-
-                    ChangeLoginStatus(LoginStatus::Success, Core::Presentation::PlayerPresentation::GetLoginSuccessText(localPlayerInfo->playerId));
                 }
-                NotifyAuthenticationFinished(LoginStatus::Success, requestGeneration);
-                ScoreSaber::Utils::Async::Main([]() {
-                    auto gameSessionService = BSML::Helpers::GetDiContainer()->TryResolve<ScoreSaber::Features::Players::Services::GameSessionService*>();
-                    if (gameSessionService)
+
+                try
+                {
+                    if (AuthenticateWithScoreSaber(localPlayerInfo.value(), true, requestGeneration, true))
                     {
-                        gameSessionService->UpdatePlayerInfoThread();
+                        succeeded = true;
+                        break;
                     }
-                });
+                }
+                catch (const std::exception& exception)
+                {
+                    ERROR("Authentication attempt {}/{} failed: {:s}", attempt, MaxAttempts, exception.what());
+                }
+
+                if (attempt < MaxAttempts)
+                {
+                    std::this_thread::sleep_for(std::chrono::seconds(attempt));
+                }
             }
-            catch (const std::exception& exception)
+
+            if (!succeeded)
             {
-                ERROR("Authentication error: {:s}", exception.what());
-                FinishWithError("Failed to authenticate with ScoreSaber! Please restart your game", requestGeneration);
+                FinishWithStatus(LoginStatus::Error, "Could not connect to ScoreSaber", requestGeneration);
+                return;
             }
+
+            {
+                std::lock_guard lock(authLock);
+                if (requestGeneration != authGeneration)
+                {
+                    return;
+                }
+
+                ChangeLoginStatus(LoginStatus::Success, Core::Presentation::PlayerPresentation::GetLoginSuccessText(localPlayerInfo->playerId));
+            }
+            NotifyAuthenticationFinished(LoginStatus::Success, requestGeneration);
+            ScoreSaber::Utils::Async::Main([]() {
+                auto* container = BSML::Helpers::GetDiContainer();
+                auto* gameSessionService = container ? container->TryResolve<ScoreSaber::Features::Players::Services::GameSessionService*>() : nullptr;
+                if (gameSessionService)
+                {
+                    gameSessionService->UpdatePlayerInfoThread();
+                }
+            });
         });
+    }
+
+    void GameSessionService::RefreshRealms()
+    {
+        if (GetStatus() == LoginStatus::InProgress)
+        {
+            return;
+        }
+
+        auto realms = Features::Realms::RealmSelection::Current();
+        if (!realms)
+        {
+            return;
+        }
+
+        if (!realms->Session().has_value())
+        {
+            EnsureAuthenticated(true, nullptr);
+        }
+        else
+        {
+            realms->RefreshAsync(GetGameSession(), true);
+        }
     }
 
     bool GameSessionService::RefreshGameSession()
     {
-        if (playerInfo.loginStatus != LoginStatus::Success)
+        if (GetStatus() != LoginStatus::Success)
             return false;
 
         std::optional<Data::LocalPlayerInfo> localPlayerInfo = ReadLocalPlayerInfo();
@@ -370,18 +490,13 @@ namespace ScoreSaber::Features::Players::Services
 
         try
         {
-            return AuthenticateWithScoreSaber(localPlayerInfo.value(), false) && GetGameSession().has_value();
+            return AuthenticateWithScoreSaber(localPlayerInfo.value(), false, -1, true) && GetGameSession().has_value();
         }
         catch (const std::exception& exception)
         {
             ERROR("Failed to refresh ScoreSaber game session: {:s}", exception.what());
             return false;
         }
-    }
-
-    bool GameSessionService::RefreshUploadTrust()
-    {
-        return RefreshGameSession();
     }
 
     void GameSessionService::GetPlayerInfo(std::string playerId, bool full, std::function<void(std::optional<ScoreSaber::Data::Player>)> finished)
@@ -408,11 +523,22 @@ namespace ScoreSaber::Features::Players::Services
 
     void GameSessionService::UpdatePlayerInfoThread()
     {
+        int loopGen = 0;
+        {
+            std::lock_guard lock(authLock);
+            loopGen = ++playerInfoLoopGeneration;
+        }
+
         UpdatePlayerInfo();
 
         SafePtr<GameSessionService> self(this);
-        ScoreSaber::Utils::Async::After(300.0f, [self] {
-            if (self && self->GetStatus() == LoginStatus::Success)
+        ScoreSaber::Utils::Async::After(300.0f, [self, loopGen] {
+            bool active = false;
+            {
+                std::lock_guard lock(authLock);
+                active = playerInfoLoopGeneration == loopGen && playerInfo.loginStatus == LoginStatus::Success;
+            }
+            if (self && active)
             {
                 self->UpdatePlayerInfoThread();
             }
@@ -421,12 +547,14 @@ namespace ScoreSaber::Features::Players::Services
 
     void GameSessionService::UpdatePlayerInfo()
     {
-        auto panelSession = BSML::Helpers::GetDiContainer()->TryResolve<ScoreSaber::Features::Players::Services::LocalPlayerPanelSession*>();
+        auto* container = BSML::Helpers::GetDiContainer();
+        auto panelSession = container ? container->TryResolve<ScoreSaber::Features::Players::Services::LocalPlayerPanelSession*>() : nullptr;
         if (panelSession)
         {
             panelSession->Refresh([](Data::LocalPlayerPanelState state) {
                 if (state.player.has_value())
                 {
+                    std::lock_guard lock(authLock);
                     playerInfo.localPlayerData = state.player.value();
                     if (playerInfo.localPlayerInfo.has_value() && !state.player->plainName.empty())
                         playerInfo.localPlayerInfo->playerName = state.player->plainName;
@@ -435,9 +563,16 @@ namespace ScoreSaber::Features::Players::Services
             return;
         }
 
-        GetPlayerInfo(playerInfo.localPlayerData.id, true, [](std::optional<Data::Player> playerData) {
+        std::string localId = GetLocalPlayerId();
+        if (localId.empty())
+        {
+            return;
+        }
+
+        GetPlayerInfo(localId, true, [](std::optional<Data::Player> playerData) {
             if (playerData.has_value())
             {
+                std::lock_guard lock(authLock);
                 playerInfo.localPlayerData = playerData.value();
                 if (playerInfo.localPlayerInfo.has_value() && !playerData->plainName.empty())
                     playerInfo.localPlayerInfo->playerName = playerData->plainName;
@@ -445,10 +580,24 @@ namespace ScoreSaber::Features::Players::Services
         });
     }
 
+    void GameSessionService::MarkSignedOut()
+    {
+        {
+            std::lock_guard lock(authLock);
+            authGeneration++;
+            playerInfoLoopGeneration++;
+            playerInfo = PlayerInfo();
+            authState = Finished;
+            finishedCallbacks.clear();
+            ChangeLoginStatus(LoginStatus::Unpaired, "Sign in to submit scores and track ranks");
+        }
+    }
+
     void GameSessionService::OnSoftRestart()
     {
         std::lock_guard lock(authLock);
         authGeneration++;
+        playerInfoLoopGeneration++;
         playerInfo = PlayerInfo();
         authState = NotStarted;
         finishedCallbacks.clear();

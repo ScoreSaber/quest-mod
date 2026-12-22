@@ -1,11 +1,14 @@
 #pragma once
+#include <beatsaber-hook/shared/stringw.hpp>
+#include <System/Object.hpp>
 
 #include <GlobalNamespace/BeatmapKey.hpp>
 #include <GlobalNamespace/BeatmapLevel.hpp>
+#include <GlobalNamespace/GameMode.hpp>
 #include <GlobalNamespace/LevelCompletionResults.hpp>
-#include <GlobalNamespace/MultiplayerLevelScenesTransitionSetupDataSO.hpp>
+#include <GlobalNamespace/MultiplayerLevelScenesTransitionSetupData.hpp>
 #include <GlobalNamespace/MultiplayerResultsData.hpp>
-#include <GlobalNamespace/StandardLevelScenesTransitionSetupDataSO.hpp>
+#include <GlobalNamespace/StandardLevelScenesTransitionSetupData.hpp>
 
 #include "Core/Gameplay/ScoreSaberPlayOutcome.hpp"
 #include "Features/Leaderboards/LeaderboardStatusController.hpp"
@@ -46,7 +49,7 @@ DECLARE_CLASS_CODEGEN_INTERFACES(
                  ScoreSaber::Features::Live::Compete::Services::CompeteGameplayState* competeGameplayState);
     DECLARE_OVERRIDE_METHOD_MATCH(void, Initialize, &::Zenject::IInitializable::Initialize);
     DECLARE_OVERRIDE_METHOD_MATCH(void, Dispose, &::System::IDisposable::Dispose);
-    void HandleLevelFinished(StringW gameMode,
+    void HandleLevelFinished(GlobalNamespace::GameMode gameMode,
                              GlobalNamespace::BeatmapLevel* beatmapLevel,
                              GlobalNamespace::BeatmapKey beatmapKey,
                              GlobalNamespace::LevelCompletionResults* levelCompletionResults,
@@ -61,6 +64,6 @@ DECLARE_CLASS_CODEGEN_INTERFACES(
 
   public:
     bool IsUploading() const;
-    void HandleStandardLevelFinished(GlobalNamespace::StandardLevelScenesTransitionSetupDataSO* transition, GlobalNamespace::LevelCompletionResults* levelCompletionResults);
-    void HandleMultiplayerLevelFinished(GlobalNamespace::MultiplayerLevelScenesTransitionSetupDataSO* transition, GlobalNamespace::MultiplayerResultsData* multiplayerResultsData);
+    void HandleStandardLevelFinished(GlobalNamespace::StandardLevelScenesTransitionSetupData* transition, GlobalNamespace::LevelCompletionResults* levelCompletionResults);
+    void HandleMultiplayerLevelFinished(GlobalNamespace::MultiplayerLevelScenesTransitionSetupData* transition, GlobalNamespace::MultiplayerResultsData* multiplayerResultsData);
 };

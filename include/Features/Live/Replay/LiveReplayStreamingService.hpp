@@ -1,4 +1,5 @@
 #pragma once
+#include <System/Object.hpp>
 
 #include "Core/Gameplay/ScoreSaberPlayOutcome.hpp"
 #include "Core/ScoreSaberRuntimeInfo.hpp"

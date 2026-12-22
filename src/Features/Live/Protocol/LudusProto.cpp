@@ -140,20 +140,6 @@ namespace ScoreSaber::Features::Live::Protocol::LudusProto
         return Encode(sequence, connectionId, clientTimeUnixMs, std::move(envelope));
     }
 
-    std::vector<uint8_t> EncodeLeaveRoom(
-        const std::string& matchId,
-        int64_t clientTimeUnixMs,
-        uint64_t sequence,
-        const std::string& connectionId)
-    {
-        V1::LeaveRoomRequest leave;
-        leave.MatchId = matchId;
-
-        V1::LudusEnvelope envelope;
-        envelope.Body = std::move(leave);
-        return Encode(sequence, connectionId, clientTimeUnixMs, std::move(envelope));
-    }
-
     std::vector<uint8_t> EncodePresence(
         V1::LudusPlayState playState,
         V1::LudusDownloadState downloadState,

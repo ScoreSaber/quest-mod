@@ -19,15 +19,20 @@ namespace ScoreSaber::Data
         std::string plainName;
         std::string profilePicture;
         std::string country;
-        double pp;
-        int rank;
-        int countryRank;
+        double pp = 0.0;
+        int rank = 0;
+        int countryRank = 0;
         std::string role;
         std::vector<Badge> badges;
         std::vector<int> histories;
         std::optional<::ScoreSaber::Data::ScoreStats> scoreStats;
-        int permissions;
-        bool banned;
-        bool inactive;
+        int permissions = 0;
+        bool banned = false;
+        bool inactive = false;
+        std::string bio;
+        std::string createdAt;
+        std::string lastSeenAt;
+        int followers = 0;
+        int following = 0;
     };
 }

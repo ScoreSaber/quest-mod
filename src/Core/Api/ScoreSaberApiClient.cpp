@@ -1,10 +1,12 @@
 #include "Core/Api/ScoreSaberApiClient.hpp"
 
 #include "Core/Api/UploadTrust/UploadTrustHeaderBuilder.hpp"
+#include "Features/Realms/RealmSelection.hpp"
 #include "static.hpp"
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <future>
 #include <paper2_scotland2/shared/string_convert.hpp>
 #include <sstream>
@@ -12,21 +14,18 @@
 
 namespace ScoreSaber::Core::Api
 {
-    using ScoreSaber::Data::LeaderboardQuery;
-    using ScoreSaber::Data::LeaderboardQueryScope;
     using ScoreSaber::Data::GameAuthenticationRequest;
     using ScoreSaber::Data::GameSession;
+    using ScoreSaber::Data::LeaderboardQuery;
+    using ScoreSaber::Data::LeaderboardQueryScope;
     using ScoreSaber::Data::PlayerListQuery;
+    using ScoreSaber::Data::PlayerPlay;
+    using ScoreSaber::Data::PlayerPlaysTab;
     using ScoreSaber::Data::PlayerQueryScope;
 
     namespace
     {
         using namespace ScoreSaber::Core::Api::Generated;
-
-        int ToInt(double value)
-        {
-            return static_cast<int>(value);
-        }
 
         long ToLong(const std::string& value)
         {
@@ -42,13 +41,23 @@ namespace ScoreSaber::Core::Api
 
         std::string ToLower(std::string value)
         {
-            std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) { return std::tolower(c); });
+            std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
             return value;
         }
 
-        bool StatusEquals(const std::string& value, const std::string& expected)
+        std::string Trim(std::string_view value)
         {
-            return ToLower(value) == ToLower(expected);
+            std::size_t start = 0;
+            while (start < value.size() && std::isspace(static_cast<unsigned char>(value[start])))
+            {
+                ++start;
+            }
+            std::size_t end = value.size();
+            while (end > start && std::isspace(static_cast<unsigned char>(value[end - 1])))
+            {
+                --end;
+            }
+            return std::string(value.substr(start, end - start));
         }
 
         std::string JoinModifiers(const std::vector<std::string>& modifiers)
@@ -79,15 +88,57 @@ namespace ScoreSaber::Core::Api
             return headers;
         }
 
-        GameAuthenticateRequest ToGeneratedAuthRequest(const GameAuthenticationRequest& request)
+        bool SameSession(const std::optional<GameSession>& a, const std::optional<GameSession>& b)
         {
-            GameAuthenticateRequest generated;
-            generated.At = request.authType;
-            generated.PlayerId = request.playerId;
-            generated.Nonce = request.nonce;
-            generated.Friends = request.friendIds;
-            generated.Name = request.playerName;
-            return generated;
+            if (a.has_value() != b.has_value())
+                return false;
+            if (!a.has_value())
+                return true;
+            return a->playerId == b->playerId && a->sessionId == b->sessionId && a->sessionKey == b->sessionKey;
+        }
+
+        template <typename Fn>
+        auto ReadRealm(Fn&& read, bool includeViewer = false)
+        {
+            auto realms = Features::Realms::RealmSelection::Current();
+            if (!realms)
+            {
+                return read(std::nullopt, nullptr);
+            }
+
+            while (true)
+            {
+                auto snap = realms->GetSnapshot();
+                const GameSession* session = (includeViewer || snap.requiresSession) && snap.session.has_value()
+                    ? &snap.session.value()
+                    : nullptr;
+                try
+                {
+                    auto result = read(snap.id, session);
+                    auto after = realms->GetSnapshot();
+                    if (after.revision == snap.revision && SameSession(after.session, snap.session))
+                    {
+                        return result;
+                    }
+                }
+                catch (const ApiException& ex)
+                {
+                    auto after = realms->GetSnapshot();
+                    if (after.revision != snap.revision || !SameSession(after.session, snap.session))
+                    {
+                        continue;
+                    }
+
+                    bool expired = session != nullptr && ex.statusCode == 401;
+                    bool missing = ex.statusCode == 404 && ToLower(ex.response).find("realm not found") != std::string::npos;
+                    bool unavailable = snap.isPPv3 && (ex.statusCode == 401 || ex.statusCode == 403 || missing);
+                    if (!expired && !unavailable)
+                    {
+                        throw;
+                    }
+                    realms->Revoke(expired);
+                }
+            }
         }
 
         std::optional<Pivot> GetLeaderboardPivot(LeaderboardQueryScope scope)
@@ -144,16 +195,6 @@ namespace ScoreSaber::Core::Api
             }
         }
 
-        std::optional<std::string> GetCountries(const PlayerListQuery& query)
-        {
-            return query.scope == PlayerQueryScope::Countries ? std::make_optional(query.countries) : std::nullopt;
-        }
-
-        std::optional<std::string> GetQueryFlag(bool enabled)
-        {
-            return enabled ? std::make_optional(std::string("true")) : std::nullopt;
-        }
-
         bool IsNoPlayerScoreResponse(const LeaderboardQuery& query, const ApiException& exception)
         {
             if (query.scope != LeaderboardQueryScope::AroundPlayer || exception.statusCode != 404)
@@ -163,78 +204,43 @@ namespace ScoreSaber::Core::Api
             return errorText.find("hasn't set a score") != std::string::npos;
         }
 
-        Data::LeaderboardPlayer ToPlayer(const LeaderboardScoresResponseDataItemPlayer& source)
+        template <typename TSourcePlayer>
+        Data::LeaderboardPlayer ToLeaderboardPlayer(const TSourcePlayer& source)
         {
             Data::LeaderboardPlayer player;
             player.id = source.Id;
             player.name = ToPlayerName(source.PlayerNameInGame, source.Name);
             player.profilePicture = source.Avatar;
             player.country = source.Country;
-            player.permissions = ToInt(source.Permissions);
+            player.permissions = static_cast<int>(source.Permissions);
             player.role = source.Role;
             return player;
         }
 
-        Data::LeaderboardPlayer ToPlayer(const LeaderboardScoresResponsePlayerScorePlayer& source)
-        {
-            Data::LeaderboardPlayer player;
-            player.id = source.Id;
-            player.name = ToPlayerName(source.PlayerNameInGame, source.Name);
-            player.profilePicture = source.Avatar;
-            player.country = source.Country;
-            player.permissions = ToInt(source.Permissions);
-            player.role = source.Role;
-            return player;
-        }
-
-        Data::Score ToScore(const LeaderboardScoresResponseDataItem& source)
+        template <typename TSourceScore>
+        Data::Score ToScore(const TSourceScore& source)
         {
             Data::Score score;
-            score.id = ToInt(source.Id);
-            score.leaderboardPlayerInfo = ToPlayer(source.Player);
-            score.rank = ToInt(source.Rank);
-            score.baseScore = ToInt(source.UnmodifiedScore);
-            score.modifiedScore = ToInt(source.ModifiedScore);
+            score.id = static_cast<int>(source.Id);
+            score.leaderboardPlayerInfo = ToLeaderboardPlayer(source.Player);
+            score.rank = static_cast<int>(source.Rank);
+            score.baseScore = static_cast<int>(source.UnmodifiedScore);
+            score.modifiedScore = static_cast<int>(source.ModifiedScore);
             score.pp = source.PP;
             score.weight = source.Weight;
             score.modifiers = JoinModifiers(source.Mods);
             score.multiplier = source.UnmodifiedScore == 0.0 ? 0.0 : source.ModifiedScore / source.UnmodifiedScore;
-            score.badCuts = ToInt(source.BadCuts);
-            score.missedNotes = ToInt(source.MissedNotes);
-            score.maxCombo = ToInt(source.MaxCombo);
+            score.badCuts = static_cast<int>(source.BadCuts);
+            score.missedNotes = static_cast<int>(source.MissedNotes);
+            score.maxCombo = static_cast<int>(source.MaxCombo);
             score.fullCombo = source.FullCombo;
-            score.hmd = source.LegacyHMDId.has_value() ? ToInt(source.LegacyHMDId.value()) : 0;
-            score.deviceHmd = source.Device.HMD;
-            score.deviceControllerLeft = source.Device.ControllerLeft;
-            score.deviceControllerRight = source.Device.ControllerRight;
-            score.personalBest = source.PersonalBest;
-            score.playOutcome = source.PlayOutcome;
-            score.playOutcomeTime = source.PlayOutcomeTime;
-            score.hasReplay = source.HasReplay;
-            score.timeSet = source.CreatedAt;
-            return score;
-        }
-
-        Data::Score ToScore(const LeaderboardScoresResponsePlayerScore& source)
-        {
-            Data::Score score;
-            score.id = ToInt(source.Id);
-            score.leaderboardPlayerInfo = ToPlayer(source.Player);
-            score.rank = ToInt(source.Rank);
-            score.baseScore = ToInt(source.UnmodifiedScore);
-            score.modifiedScore = ToInt(source.ModifiedScore);
-            score.pp = source.PP;
-            score.weight = source.Weight;
-            score.modifiers = JoinModifiers(source.Mods);
-            score.multiplier = source.UnmodifiedScore == 0.0 ? 0.0 : source.ModifiedScore / source.UnmodifiedScore;
-            score.badCuts = ToInt(source.BadCuts);
-            score.missedNotes = ToInt(source.MissedNotes);
-            score.maxCombo = ToInt(source.MaxCombo);
-            score.fullCombo = source.FullCombo;
-            score.hmd = source.LegacyHMDId.has_value() ? ToInt(source.LegacyHMDId.value()) : 0;
-            score.deviceHmd = source.Device.HMD;
-            score.deviceControllerLeft = source.Device.ControllerLeft;
-            score.deviceControllerRight = source.Device.ControllerRight;
+            score.hmd = source.LegacyHMDId.has_value() ? static_cast<int>(source.LegacyHMDId.value()) : 0;
+            if (source.Device.has_value())
+            {
+                score.deviceHmd = source.Device->HMD;
+                score.deviceControllerLeft = source.Device->ControllerLeft;
+                score.deviceControllerRight = source.Device->ControllerRight;
+            }
             score.personalBest = source.PersonalBest;
             score.playOutcome = source.PlayOutcome;
             score.playOutcomeTime = source.PlayOutcomeTime;
@@ -247,16 +253,11 @@ namespace ScoreSaber::Core::Api
         Paging::PageMetadata ToPageMetadata(const TMetadata& source)
         {
             Paging::PageMetadata metadata;
-            metadata.page = ToInt(source.Page);
-            metadata.itemsPerPage = ToInt(source.ItemsPerPage);
-            metadata.totalItems = ToInt(source.TotalItems);
-            metadata.totalPages = ToInt(source.TotalPages);
+            metadata.page = static_cast<int>(source.Page);
+            metadata.itemsPerPage = static_cast<int>(source.ItemsPerPage);
+            metadata.totalItems = static_cast<int>(source.TotalItems);
+            metadata.totalPages = static_cast<int>(source.TotalPages);
             return metadata;
-        }
-
-        bool HasPlayerScore(const LeaderboardScoresResponsePlayerScore& source)
-        {
-            return source.Id > 0.0 || source.Rank > 0.0;
         }
 
         bool IsSuccessfulUploadCreatedResponse(const ApiException& exception)
@@ -274,82 +275,72 @@ namespace ScoreSaber::Core::Api
             }
         }
 
-        Data::LeaderboardStatus ToLeaderboardStatus(const LeaderboardResponse& source)
+        Data::LeaderboardStatus ToLeaderboardStatus(const std::string& status)
         {
-            if (StatusEquals(source.Realm.LeaderboardStatus, "ranked"))
+            std::string lower = ToLower(status);
+            if (lower == "ranked")
                 return Data::LeaderboardStatus::Ranked;
-            if (StatusEquals(source.Realm.LeaderboardStatus, "qualified"))
+            if (lower == "qualified")
                 return Data::LeaderboardStatus::Qualified;
-            if (StatusEquals(source.Realm.LeaderboardStatus, "loved"))
+            if (lower == "loved")
                 return Data::LeaderboardStatus::Loved;
             return Data::LeaderboardStatus::Unranked;
         }
 
-        Data::LeaderboardDetails ToLeaderboardDetails(const LeaderboardResponse& source)
+        template <typename TLeaderboard>
+        Data::LeaderboardDetails ToLeaderboardDetails(const TLeaderboard& source)
         {
             Data::LeaderboardDetails details;
-            details.id = ToInt(source.Id);
+            details.id = static_cast<int>(source.Id);
             details.songHash = source.Map.Hash;
             details.songName = source.Map.SongName;
             details.songSubName = source.Map.SongSubName;
             details.songAuthorName = source.Map.SongAuthorName;
             details.levelAuthorName = source.Map.LevelAuthorName;
             details.coverImage = source.Map.CoverUrl;
-            details.difficulty = ToInt(source.Difficulty.Difficulty);
+            details.difficulty = static_cast<int>(source.Difficulty.Difficulty);
             details.difficultyRaw = source.Difficulty.RawDifficulty;
             details.gameMode = source.Difficulty.GameMode;
-            details.maxScore = ToInt(source.MaxScore);
-            details.plays = ToInt(source.TotalScores);
-            details.dailyPlays = ToInt(source.DailyScores);
+            details.maxScore = static_cast<int>(source.MaxScore);
+            details.plays = static_cast<int>(source.TotalScores);
+            details.dailyPlays = static_cast<int>(source.DailyScores);
             details.createdAt = source.CreatedAt;
             details.rankedAt = source.Realm.RankedAt;
             details.qualifiedAt = source.Realm.QualifiedAt;
             details.lovedAt = source.Realm.LovedAt;
-            details.status = ToLeaderboardStatus(source);
+            details.status = ToLeaderboardStatus(source.Realm.LeaderboardStatus);
             details.positiveModifiers = source.Realm.PositiveModifiers;
             details.stars = source.Realm.Stars;
-            details.realmId = ToInt(source.Realm.RealmId);
+            details.realmId = static_cast<int>(source.Realm.RealmId);
             details.realmName = source.Realm.RealmName;
             return details;
         }
 
-        Data::ScoreStats ToScoreStats(const PlayerProfileResponseStats& source)
+        template <typename TStats>
+        Data::ScoreStats ToScoreStats(const TStats& source)
         {
             Data::ScoreStats stats;
             stats.totalScore = ToLong(source.TotalScore);
             stats.totalRankedScore = ToLong(source.TotalRankedScore);
             stats.averageRankedAccuracy = source.AverageAccuracy;
-            stats.totalPlayCount = ToInt(source.TotalSubmittedPlays);
-            stats.rankedPlayCount = ToInt(source.TotalPlayedRankedLeaderboards);
-            stats.replaysWatched = ToInt(source.TotalReplayViews);
+            stats.weightedAverageAccuracy = source.WeightedAverageAccuracy;
+            stats.completionAccuracy = source.CompletionAccuracy;
+            stats.totalPlayCount = static_cast<int>(source.TotalSubmittedPlays);
+            stats.totalPlayedLeaderboards = static_cast<int>(source.TotalPlayedLeaderboards);
+            stats.rankedPlayCount = static_cast<int>(source.TotalPlayedRankedLeaderboards);
+            stats.replaysWatched = static_cast<int>(source.TotalReplayViews);
+            stats.rankChange = source.RankChange.has_value() ? static_cast<int>(std::lround(source.RankChange.value())) : 0;
+            if (source.Device.has_value())
+            {
+                stats.deviceHmd = source.Device->HMD.value_or("");
+                stats.deviceControllerLeft = source.Device->ControllerLeft.value_or("");
+                stats.deviceControllerRight = source.Device->ControllerRight.value_or("");
+            }
             return stats;
         }
 
-        Data::ScoreStats ToScoreStats(const PlayerBasicProfileResponseStats& source)
-        {
-            Data::ScoreStats stats;
-            stats.totalScore = ToLong(source.TotalScore);
-            stats.totalRankedScore = ToLong(source.TotalRankedScore);
-            stats.averageRankedAccuracy = source.AverageAccuracy;
-            stats.totalPlayCount = ToInt(source.TotalSubmittedPlays);
-            stats.rankedPlayCount = ToInt(source.TotalPlayedRankedLeaderboards);
-            stats.replaysWatched = ToInt(source.TotalReplayViews);
-            return stats;
-        }
-
-        Data::ScoreStats ToScoreStats(const PlayerListResponseDataItemStats& source)
-        {
-            Data::ScoreStats stats;
-            stats.totalScore = ToLong(source.TotalScore);
-            stats.totalRankedScore = ToLong(source.TotalRankedScore);
-            stats.averageRankedAccuracy = source.AverageAccuracy;
-            stats.totalPlayCount = ToInt(source.TotalSubmittedPlays);
-            stats.rankedPlayCount = ToInt(source.TotalPlayedRankedLeaderboards);
-            stats.replaysWatched = ToInt(source.TotalReplayViews);
-            return stats;
-        }
-
-        Data::Player ToPlayer(const PlayerProfileResponse& source)
+        template <typename TSource>
+        Data::Player ToBasePlayer(const TSource& source)
         {
             Data::Player player;
             player.id = source.Id;
@@ -358,60 +349,33 @@ namespace ScoreSaber::Core::Api
             player.profilePicture = source.Avatar;
             player.country = source.Country;
             player.pp = source.Stats.TotalPP;
-            player.rank = ToInt(source.Stats.Rank);
-            player.countryRank = ToInt(source.Stats.CountryRank);
+            player.rank = static_cast<int>(source.Stats.Rank);
+            player.countryRank = static_cast<int>(source.Stats.CountryRank);
             player.role = source.Role.value_or("");
             player.scoreStats = ToScoreStats(source.Stats);
-            player.permissions = ToInt(source.Permissions);
+            player.permissions = static_cast<int>(source.Permissions);
             player.banned = source.Banned;
             player.inactive = source.Inactive;
+            return player;
+        }
+
+        Data::Player ToPlayer(const PlayerProfileResponse& source)
+        {
+            Data::Player player = ToBasePlayer(source);
+            player.bio = source.Bio.value_or("");
+            player.createdAt = source.CreatedAt;
+            player.lastSeenAt = source.LastSeenAt;
+            player.followers = static_cast<int>(source.Followers);
+            player.following = static_cast<int>(source.Following);
 
             for (const auto& badge : source.Badges)
             {
                 Data::Badge dataBadge;
                 dataBadge.description = badge.Description;
                 dataBadge.image = badge.Image;
-                player.badges.push_back(dataBadge);
+                player.badges.push_back(std::move(dataBadge));
             }
 
-            return player;
-        }
-
-        Data::Player ToPlayer(const PlayerBasicProfileResponse& source)
-        {
-            Data::Player player;
-            player.id = source.Id;
-            player.name = ToPlayerName(source.PlayerNameInGame, source.Name);
-            player.plainName = source.Name;
-            player.profilePicture = source.Avatar;
-            player.country = source.Country;
-            player.pp = source.Stats.TotalPP;
-            player.rank = ToInt(source.Stats.Rank);
-            player.countryRank = ToInt(source.Stats.CountryRank);
-            player.role = source.Role.value_or("");
-            player.scoreStats = ToScoreStats(source.Stats);
-            player.permissions = ToInt(source.Permissions);
-            player.banned = source.Banned;
-            player.inactive = source.Inactive;
-            return player;
-        }
-
-        Data::Player ToPlayer(const PlayerListResponseDataItem& source)
-        {
-            Data::Player player;
-            player.id = source.Id;
-            player.name = ToPlayerName(source.PlayerNameInGame, source.Name);
-            player.plainName = source.Name;
-            player.profilePicture = source.Avatar;
-            player.country = source.Country;
-            player.pp = source.Stats.TotalPP;
-            player.rank = ToInt(source.Stats.Rank);
-            player.countryRank = ToInt(source.Stats.CountryRank);
-            player.role = source.Role.value_or("");
-            player.scoreStats = ToScoreStats(source.Stats);
-            player.permissions = ToInt(source.Permissions);
-            player.banned = source.Banned;
-            player.inactive = source.Inactive;
             return player;
         }
     }
@@ -425,8 +389,14 @@ namespace ScoreSaber::Core::Api
     {
         try
         {
-            GameAuthenticateRequest generatedRequest = ToGeneratedAuthRequest(request);
+            GameAuthenticateRequest generatedRequest;
+            generatedRequest.At = request.authType;
+            generatedRequest.PlayerId = request.playerId;
+            generatedRequest.Nonce = request.nonce;
+            generatedRequest.Friends = request.friendIds;
+            generatedRequest.Name = request.playerName;
             _uploadTrustClient.ApplyAuthMetadata(generatedRequest);
+
             GameAuthenticateResponse response = _generated.AuthenticateGame(generatedRequest);
             if (response.SessionId.empty() || response.Key.empty())
             {
@@ -519,88 +489,180 @@ namespace ScoreSaber::Core::Api
         }
     }
 
-    Data::LeaderboardSnapshot ScoreSaberApiClient::GetLeaderboard(const Data::LeaderboardQuery& query, const Data::GameSession* session)
+    Data::LeaderboardSnapshot ScoreSaberApiClient::GetLeaderboard(const Data::LeaderboardQuery& query)
     {
-        auto detailsFuture = std::async(std::launch::async, [this, query] {
-            return _generated.GetLeaderboard(query.songHash, query.gameMode, query.difficulty, query.realmId);
-        });
-        auto scoresFuture = std::async(std::launch::async, [this, query, session] {
-            return _generated.GetLeaderboardScores(query.songHash,
-                                                   query.gameMode,
-                                                   query.difficulty,
-                                                   query.page,
-                                                   query.limit,
-                                                   GetLeaderboardPivot(query.scope),
-                                                   GetLeaderboardScope(query),
-                                                   GetQueryFlag(query.hideNoArrows),
-                                                   query.realmId,
-                                                   GetQueryFlag(session && session->IsAuthenticated()),
-                                                   ToHeaders(session));
-        });
+        return ReadRealm([this, query](std::optional<int> realmId, const GameSession* session) {
+            RequestHeaders headers = ToHeaders(session);
+            bool authenticated = session && session->IsAuthenticated();
+            auto detailsFuture = std::async(std::launch::async, [this, query, realmId, headers] {
+                return _generated.GetLeaderboard(query.songHash, query.gameMode, query.difficulty, realmId, headers);
+            });
+            auto scoresFuture = std::async(std::launch::async, [this, query, realmId, authenticated, headers] {
+                return _generated.GetLeaderboardScores(query.songHash,
+                                                       query.gameMode,
+                                                       query.difficulty,
+                                                       query.page,
+                                                       query.limit,
+                                                       GetLeaderboardPivot(query.scope),
+                                                       GetLeaderboardScope(query),
+                                                       query.hideNoArrows ? std::make_optional(std::string("true")) : std::nullopt,
+                                                       realmId,
+                                                       authenticated ? std::make_optional(std::string("true")) : std::nullopt,
+                                                       headers);
+            });
 
-        LeaderboardScoresResponse scoresResponse;
-        bool hasScores = true;
-        try
-        {
-            scoresResponse = scoresFuture.get();
-        }
-        catch (const ApiException& exception)
-        {
-            if (!IsNoPlayerScoreResponse(query, exception))
-                throw;
+            LeaderboardScoresResponse scoresResponse;
+            bool hasScores = true;
+            try
+            {
+                scoresResponse = scoresFuture.get();
+            }
+            catch (const ApiException& exception)
+            {
+                if (!IsNoPlayerScoreResponse(query, exception))
+                    throw;
 
-            hasScores = false;
-        }
+                hasScores = false;
+            }
 
-        Data::LeaderboardSnapshot leaderboard;
-        leaderboard.leaderboard = ToLeaderboardDetails(detailsFuture.get());
+            Data::LeaderboardSnapshot leaderboard;
+            leaderboard.leaderboard = ToLeaderboardDetails(detailsFuture.get());
 
-        if (!hasScores)
+            if (!hasScores)
+                return leaderboard;
+
+            for (const auto& score : scoresResponse.Data)
+                leaderboard.scores.items.push_back(ToScore(score));
+            leaderboard.scores.metadata = ToPageMetadata(scoresResponse.Metadata);
+
+            if (scoresResponse.PlayerScore.has_value() && (scoresResponse.PlayerScore->Id > 0.0 || scoresResponse.PlayerScore->Rank > 0.0))
+                leaderboard.playerScore = ToScore(*scoresResponse.PlayerScore);
+
             return leaderboard;
-
-        for (const auto& score : scoresResponse.Data)
-            leaderboard.scores.items.push_back(ToScore(score));
-        leaderboard.scores.metadata = ToPageMetadata(scoresResponse.Metadata);
-
-        if (HasPlayerScore(scoresResponse.PlayerScore))
-            leaderboard.playerScore = ToScore(scoresResponse.PlayerScore);
-
-        return leaderboard;
+        }, true);
     }
 
-    Paging::PagedResult<Data::Player> ScoreSaberApiClient::GetPlayers(const Data::PlayerListQuery& query, const Data::GameSession* session)
+    Data::LeaderboardDetails ScoreSaberApiClient::GetLeaderboardDetails(const Data::LeaderboardQuery& query)
     {
-        auto response = _generated.GetPlayers(query.page,
-                                              query.limit,
-                                              GetCountries(query),
-                                              GetPlayerScope(query.scope),
-                                              query.realmId,
-                                              GetPlayerPivot(query.scope),
-                                              ToHeaders(session));
-
-        Paging::PagedResult<Data::Player> players;
-        for (const auto& player : response.Data)
-            players.items.push_back(ToPlayer(player));
-        players.metadata = ToPageMetadata(response.Metadata);
-        return players;
+        return ReadRealm([this, query](std::optional<int> realmId, const GameSession* session) {
+            return ToLeaderboardDetails(_generated.GetLeaderboard(query.songHash, query.gameMode, query.difficulty, realmId, ToHeaders(session)));
+        });
     }
 
-    Data::Player ScoreSaberApiClient::GetPlayerProfile(const std::string& playerId, bool full, std::optional<int> realmId)
+    Paging::PagedResult<Data::Player> ScoreSaberApiClient::GetPlayers(const Data::PlayerListQuery& query)
     {
-        if (full)
-            return ToPlayer(_generated.GetPlayer(playerId, realmId));
+        std::string trimmedSearch = Trim(query.search);
+        return ReadRealm([this, query, trimmedSearch](std::optional<int> realmId, const GameSession* session) {
+            auto response = _generated.GetPlayers(query.page,
+                                                  query.limit,
+                                                  query.scope == PlayerQueryScope::Countries ? std::make_optional(query.countries) : std::nullopt,
+                                                  GetPlayerScope(query.scope),
+                                                  realmId,
+                                                  GetPlayerPivot(query.scope),
+                                                  trimmedSearch.empty() ? std::nullopt : std::make_optional(trimmedSearch),
+                                                  ToHeaders(session));
 
-        return ToPlayer(_generated.GetPlayerBasic(playerId, realmId));
+            Paging::PagedResult<Data::Player> players;
+            for (const auto& player : response.Data)
+                players.items.push_back(ToBasePlayer(player));
+            players.metadata = ToPageMetadata(response.Metadata);
+            return players;
+        }, true);
+    }
+
+    Data::Player ScoreSaberApiClient::GetPlayerProfile(const std::string& playerId, bool full)
+    {
+        return ReadRealm([this, playerId, full](std::optional<int> realmId, const GameSession* session) {
+            if (full)
+                return ToPlayer(_generated.GetPlayer(playerId, realmId, ToHeaders(session)));
+
+            return ToBasePlayer(_generated.GetPlayerBasic(playerId, realmId, ToHeaders(session)));
+        });
+    }
+
+    Paging::PagedResult<PlayerPlay> ScoreSaberApiClient::GetPlayerPlays(const std::string& playerId, PlayerPlaysTab tab, int page, int limit, const std::string& search)
+    {
+        std::string trimmedSearch = Trim(search);
+        std::string sort = tab == PlayerPlaysTab::Top ? "top" : "recent";
+        std::string personalBest = tab == PlayerPlaysTab::All ? "all" : "true";
+        return ReadRealm([this, playerId, page, limit, sort, trimmedSearch, personalBest](std::optional<int> realmId, const GameSession* session) {
+            auto response = _generated.GetPlayerScores(playerId,
+                                                       page,
+                                                       limit,
+                                                       sort,
+                                                       trimmedSearch.empty() ? std::nullopt : std::make_optional(trimmedSearch),
+                                                       personalBest,
+                                                       realmId,
+                                                       std::nullopt,
+                                                       ToHeaders(session));
+
+            Paging::PagedResult<PlayerPlay> result;
+            for (const auto& item : response.Data)
+            {
+                PlayerPlay play;
+                play.score = ToScore(item.Score);
+                play.leaderboard = ToLeaderboardDetails(item.Leaderboard);
+                play.displayAccuracy = play.leaderboard.maxScore > 0
+                    ? static_cast<double>(play.score.baseScore) / static_cast<double>(play.leaderboard.maxScore)
+                    : 0.0;
+                result.items.push_back(std::move(play));
+            }
+            result.metadata = ToPageMetadata(response.Metadata);
+            return result;
+        });
+    }
+
+    Paging::PagedResult<PlayerPlay> ScoreSaberApiClient::GetPlayerLeaderboardPlays(const std::string& playerId, int leaderboardId, int page, int limit)
+    {
+        return ReadRealm([this, playerId, page, limit, leaderboardId](std::optional<int> realmId, const GameSession* session) {
+            auto response = _generated.GetPlayerScores(playerId,
+                                                       page,
+                                                       limit,
+                                                       std::string("recent"),
+                                                       std::nullopt,
+                                                       std::string("all"),
+                                                       realmId,
+                                                       leaderboardId,
+                                                       ToHeaders(session));
+
+            Paging::PagedResult<PlayerPlay> result;
+            for (const auto& item : response.Data)
+            {
+                PlayerPlay play;
+                play.score = ToScore(item.Score);
+                play.leaderboard = ToLeaderboardDetails(item.Leaderboard);
+                play.displayAccuracy = play.leaderboard.maxScore > 0
+                    ? static_cast<double>(play.score.baseScore) / static_cast<double>(play.leaderboard.maxScore)
+                    : 0.0;
+                result.items.push_back(std::move(play));
+            }
+            result.metadata = ToPageMetadata(response.Metadata);
+            return result;
+        });
+    }
+
+    std::vector<Generated::RealmSummary> ScoreSaberApiClient::GetRealms(const Data::GameSession* session)
+    {
+        return _generated.GetRealms(ToHeaders(session));
+    }
+
+    Generated::ScoreStatsResponse ScoreSaberApiClient::GetScoreStats(int scoreId)
+    {
+        return _generated.GetScoreStats(scoreId);
     }
 
     Generated::MapDetailsResponse ScoreSaberApiClient::GetMapById(int mapId)
     {
-        return _generated.GetMapById(mapId);
+        return ReadRealm([this, mapId](std::optional<int> realmId, const GameSession* session) {
+            return _generated.GetMapById(mapId, realmId, ToHeaders(session));
+        });
     }
 
     Generated::MapDetailsResponse ScoreSaberApiClient::GetMapByHash(const std::string& hash)
     {
-        return _generated.GetMapByHash(hash);
+        return ReadRealm([this, hash](std::optional<int> realmId, const GameSession* session) {
+            return _generated.GetMapByHash(hash, realmId, ToHeaders(session));
+        });
     }
 
     std::vector<Generated::LivePlayerTournamentSummary> ScoreSaberApiClient::ListLivePlayerTournaments(const Data::GameSession& session)

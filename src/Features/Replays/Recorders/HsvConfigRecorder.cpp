@@ -3,8 +3,8 @@
 #include "Features/Replays/Format/HsvReplayConfigCodec.hpp"
 #include "logging.hpp"
 
-#include <beatsaber-hook/shared/config/rapidjson-utils.hpp>
-#include <beatsaber-hook/shared/utils/utils-functions.h>
+#include <beatsaber-hook/shared/rapidjson.hpp>
+#include <beatsaber-hook/shared/utils.hpp>
 
 #include <filesystem>
 #include <string>

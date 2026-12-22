@@ -1,0 +1,113 @@
+<modal id='profileModalRoot' click-off-closes='true' size-delta-x='78' size-delta-y='52'>
+  <macro.ss-palette />
+  <ss-col id='_content' active='false' pref-width='78' pref-height='52' pad='3' spacing='1.2' child-align='UpperCenter'>
+    <ss-row pref-width='72' pref-height='15' child-align='MiddleLeft' spacing='2.4'>
+      <clickable-image id='_avatarImage' ss-skew='true' on-click='OpenScores' hover-hint='View player scores' preserve-aspect='true' pref-width='14' pref-height='14' ss-outline-color='~avatar-ring' />
+
+      <ss-col pref-width='40.6' pref-height='15' child-align='UpperLeft' spacing='0.6'>
+        <ss-row pref-width='40.6' pref-height='5' child-align='MiddleLeft' spacing='1'>
+          <image id='_flagImage' ss-skew='true' preserve-aspect='true' pref-width='3.4' pref-height='3.4' />
+          <image id='_prefixImage' ss-skew='true' active='false' preserve-aspect='true' hover-hint='' pref-width='3.8' pref-height='3.8' />
+          <text id='_nameText' text='' font-size='4.2' bold='true' italics='true' align='CaplineLeft' overflow-mode='Ellipsis' word-wrapping='false' ss-pref-width='18' ss-pref-height='5.6' ss-auto-size='true' ss-font-min='2.6' ss-font-max='4.2' hover-hint='View player scores' />
+          <ss-pill>
+            <text id='_ppText' text='' font-size='3.0' bold='true' italics='true' color='~primary' align='Capline' />
+          </ss-pill>
+        </ss-row>
+
+        <ss-row pref-width='40.6' pref-height='3.6' child-align='MiddleLeft' spacing='1.2'>
+          <text id='_followersText' text='' font-size='2.55' italics='true' color='~muted' align='Left' ss-pref-height='3.2' />
+          <horizontal id='_statusTag' active='false' bg='round-rect-panel' bg-color='~surface' pref-height='3.4' horizontal-fit='PreferredSize' child-expand-width='false' child-align='MiddleCenter' pad-left='1' pad-right='1'>
+            <text id='_statusText' text='' font-size='2.35' bold='true' italics='true' color='~muted' align='Center' />
+          </horizontal>
+        </ss-row>
+
+        <ss-row pref-width='40.6' pref-height='6' child-align='MiddleLeft' spacing='1.2'>
+          <ss-row pref-height='6' horizontal-fit='PreferredSize' child-align='MiddleLeft' spacing='1.2'>
+            <stack pref-width='14.5' pref-height='6' flexible-width='0' flexible-height='0'>
+              <image ss-shape='rank-card' image-color='~primary' pref-width='14.5' pref-height='6' />
+              <ss-row pref-width='14.5' pref-height='6' child-align='MiddleLeft' spacing='1.3' pad-left='2' pad-right='2'>
+                <image src='#GlobalIcon' ss-skew='true' image-color='~muted' preserve-aspect='true' pref-width='2.2' pref-height='2.2' />
+                <ss-col pref-width='8.8' pref-height='5.2' child-align='MiddleLeft' spacing='0.1'>
+                  <text id='_globalRankText' text='' color='~primary' bold='true' italics='true' font-size='2.9' align='Left' word-wrapping='false' overflow-mode='Overflow' />
+                  <text text='GLOBAL' color='~muted' italics='true' font-size='1.8' align='Left' />
+                </ss-col>
+              </ss-row>
+            </stack>
+            <stack pref-width='13.2' pref-height='6' flexible-width='0' flexible-height='0'>
+              <image ss-shape='rank-card' image-color='~primary' pref-width='13.2' pref-height='6' />
+              <ss-row pref-width='13.2' pref-height='6' child-align='MiddleLeft' spacing='1.3' pad-left='2' pad-right='2'>
+                <image id='_countryRankImage' ss-skew='true' preserve-aspect='true' pref-width='2.5' pref-height='2.5' />
+                <ss-col pref-width='7.2' pref-height='5.2' child-align='MiddleLeft' spacing='0.1'>
+                  <text id='_countryRankText' text='' color='~primary' bold='true' italics='true' font-size='2.9' align='Left' word-wrapping='false' overflow-mode='Overflow' />
+                  <text text='COUNTRY' color='~muted' italics='true' font-size='1.8' align='Left' />
+                </ss-col>
+              </ss-row>
+            </stack>
+          </ss-row>
+          <ss-col pref-width='10.5' pref-height='6' child-align='MiddleCenter' spacing='0.3'>
+            <image id='_headsetImage' ss-skew='true' active='false' preserve-aspect='true' image-color='~muted' hover-hint='' pref-width='5.2' pref-height='2.4' />
+            <ss-row pref-width='10.5' pref-height='2.2' child-align='MiddleCenter' spacing='1.5' pad-right='1'>
+              <image id='_leftControllerImage' ss-skew='true' active='false' preserve-aspect='true' image-color='~muted' hover-hint='' pref-width='3.2' pref-height='2.2' />
+              <image id='_rightControllerImage' ss-skew='true' active='false' preserve-aspect='true' image-color='~muted' hover-hint='' pref-width='3.2' pref-height='2.2' />
+            </ss-row>
+          </ss-col>
+        </ss-row>
+      </ss-col>
+
+      <ss-col pref-width='12.6' pref-height='11' child-align='MiddleCenter' spacing='1'>
+        <ss-button id='_scoresButton' on-click='OpenScores' hover-hint='View player scores' icon='ScoreSaber.Resources.icons.list.png' text='Scores' pref-width='12.6' pref-height='5' />
+        <ss-button on-click='OpenProfile' hover-hint='Open on ScoreSaber' icon='ScoreSaber.Resources.icons.external-link.png' text='Web' pref-width='12.6' pref-height='5' />
+      </ss-col>
+    </ss-row>
+
+    <ss-separator pref-width='72' />
+
+    <ss-grid columns='4' cell-size-x='17.1' cell-size-y='8.4' spacing-x='1.2' spacing-y='1.2' pref-width='72' pref-height='18' child-align='UpperLeft'>
+      <vertical id='_statCard0' bg='round-rect-panel' bg-color='~surface' pad-left='2' pad-right='1' child-control-width='true' child-expand-width='true' child-expand-height='false' child-align='MiddleLeft' spacing='0.3'>
+        <text text='Ranked plays' font-size='2.55' italics='true' color='~muted' align='CaplineLeft' word-wrapping='false' ss-pref-height='3.2' />
+        <text id='_statValue0' text='' font-size='3.5' bold='true' italics='true' align='CaplineLeft' overflow-mode='Overflow' word-wrapping='false' ss-pref-height='4.6' />
+      </vertical>
+      <vertical id='_statCard1' bg='round-rect-panel' bg-color='~surface' pad-left='2' pad-right='1' child-control-width='true' child-expand-width='true' child-expand-height='false' child-align='MiddleLeft' spacing='0.3'>
+        <text text='Ranked score' font-size='2.55' italics='true' color='~muted' align='CaplineLeft' word-wrapping='false' ss-pref-height='3.2' />
+        <text id='_statValue1' text='' font-size='3.5' bold='true' italics='true' align='CaplineLeft' overflow-mode='Overflow' word-wrapping='false' ss-pref-height='4.6' />
+      </vertical>
+      <vertical id='_statCard2' bg='round-rect-panel' bg-color='~surface' pad-left='2' pad-right='1' child-control-width='true' child-expand-width='true' child-expand-height='false' child-align='MiddleLeft' spacing='0.3'>
+        <text text='Ranked acc' font-size='2.55' italics='true' color='~muted' align='CaplineLeft' word-wrapping='false' ss-pref-height='3.2' />
+        <text id='_statValue2' text='' font-size='3.5' bold='true' italics='true' align='CaplineLeft' overflow-mode='Overflow' word-wrapping='false' ss-pref-height='4.6' />
+      </vertical>
+      <vertical id='_statCard3' bg='round-rect-panel' bg-color='~surface' pad-left='2' pad-right='1' child-control-width='true' child-expand-width='true' child-expand-height='false' child-align='MiddleLeft' spacing='0.3'>
+        <text text='Weighted acc' font-size='2.55' italics='true' color='~muted' align='CaplineLeft' word-wrapping='false' ss-pref-height='3.2' />
+        <text id='_statValue3' text='' font-size='3.5' bold='true' italics='true' align='CaplineLeft' overflow-mode='Overflow' word-wrapping='false' ss-pref-height='4.6' />
+      </vertical>
+      <vertical id='_statCard4' bg='round-rect-panel' bg-color='~surface' pad-left='2' pad-right='1' child-control-width='true' child-expand-width='true' child-expand-height='false' child-align='MiddleLeft' spacing='0.3'>
+        <text text='Total plays' font-size='2.55' italics='true' color='~muted' align='CaplineLeft' word-wrapping='false' ss-pref-height='3.2' />
+        <text id='_statValue4' text='' font-size='3.5' bold='true' italics='true' align='CaplineLeft' overflow-mode='Overflow' word-wrapping='false' ss-pref-height='4.6' />
+      </vertical>
+      <vertical id='_statCard5' bg='round-rect-panel' bg-color='~surface' pad-left='2' pad-right='1' child-control-width='true' child-expand-width='true' child-expand-height='false' child-align='MiddleLeft' spacing='0.3'>
+        <text text='Total score' font-size='2.55' italics='true' color='~muted' align='CaplineLeft' word-wrapping='false' ss-pref-height='3.2' />
+        <text id='_statValue5' text='' font-size='3.5' bold='true' italics='true' align='CaplineLeft' overflow-mode='Overflow' word-wrapping='false' ss-pref-height='4.6' />
+      </vertical>
+      <vertical id='_statCard6' bg='round-rect-panel' bg-color='~surface' pad-left='2' pad-right='1' child-control-width='true' child-expand-width='true' child-expand-height='false' child-align='MiddleLeft' spacing='0.3'>
+        <text text='Joined' font-size='2.55' italics='true' color='~muted' align='CaplineLeft' word-wrapping='false' ss-pref-height='3.2' />
+        <text id='_statValue6' text='' font-size='3.5' bold='true' italics='true' align='CaplineLeft' overflow-mode='Overflow' word-wrapping='false' ss-pref-height='4.6' />
+      </vertical>
+      <vertical id='_statCard7' bg='round-rect-panel' bg-color='~surface' pad-left='2' pad-right='1' child-control-width='true' child-expand-width='true' child-expand-height='false' child-align='MiddleLeft' spacing='0.3'>
+        <text text='Replay views' font-size='2.55' italics='true' color='~muted' align='CaplineLeft' word-wrapping='false' ss-pref-height='3.2' />
+        <text id='_statValue7' text='' font-size='3.5' bold='true' italics='true' align='CaplineLeft' overflow-mode='Overflow' word-wrapping='false' ss-pref-height='4.6' />
+      </vertical>
+    </ss-grid>
+
+    <ss-row id='_badges' active='false' pref-width='72' pref-height='4' child-align='MiddleCenter' spacing='1.2'>
+      <image id='_badge0' ss-skew='true' active='false' preserve-aspect='true' hover-hint='' pref-width='10.6' pref-height='4' />
+      <image id='_badge1' ss-skew='true' active='false' preserve-aspect='true' hover-hint='' pref-width='10.6' pref-height='4' />
+      <image id='_badge2' ss-skew='true' active='false' preserve-aspect='true' hover-hint='' pref-width='10.6' pref-height='4' />
+      <image id='_badge3' ss-skew='true' active='false' preserve-aspect='true' hover-hint='' pref-width='10.6' pref-height='4' />
+      <image id='_badge4' ss-skew='true' active='false' preserve-aspect='true' hover-hint='' pref-width='10.6' pref-height='4' />
+      <image id='_badge5' ss-skew='true' active='false' preserve-aspect='true' hover-hint='' pref-width='10.6' pref-height='4' />
+    </ss-row>
+  </ss-col>
+
+  <ss-col id='_loadingRoot' active='true' pref-width='78' pref-height='52' child-align='MiddleCenter'>
+    <loading-indicator preserve-aspect='true' pref-width='8' pref-height='8' />
+  </ss-col>
+</modal>
