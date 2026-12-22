@@ -1,12 +1,11 @@
 #include "Utils/StrippedMethods.hpp"
+#include <UnityEngine/Application.hpp>
 
 namespace StrippedMethods {
     namespace UnityEngine {
         namespace Application {
             void OpenURL(StringW url) {
-                using OpenURL_funcptr = void (*)(StringW);
-                static auto OpenURL_func = (OpenURL_funcptr)il2cpp_functions::resolve_icall("UnityEngine.Application::OpenURL");
-                OpenURL_func(url);
+                ::UnityEngine::Application::OpenURL(url);
             }
         } // namespace Application
     } // namespace UnityEngine

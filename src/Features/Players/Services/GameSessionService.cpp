@@ -85,10 +85,14 @@ namespace ScoreSaber::Features::Players::Services
             return session;
         }
 
-        void ChangeLoginStatus(LoginStatus loginStatus, std::string statusText)
+        void SetLoginStatusLocked(LoginStatus loginStatus, const std::string& statusText)
         {
             playerInfo.loginStatus = loginStatus;
             playerInfo.loginStatusText = statusText;
+        }
+
+        void DispatchLoginStatusChanged(LoginStatus loginStatus, std::string statusText)
+        {
             if (loginStatus == LoginStatus::Error || loginStatus == LoginStatus::None || loginStatus == LoginStatus::Unpaired)
             {
                 if (auto realms = Features::Realms::RealmSelection::Current())
@@ -267,8 +271,9 @@ namespace ScoreSaber::Features::Players::Services
                     return;
                 }
 
-                ChangeLoginStatus(status, std::move(statusText));
+                SetLoginStatusLocked(status, statusText);
             }
+            DispatchLoginStatusChanged(status, std::move(statusText));
             NotifyAuthenticationFinished(status, expectedGeneration);
         }
 
@@ -359,6 +364,7 @@ namespace ScoreSaber::Features::Players::Services
     void GameSessionService::EnsureAuthenticated(bool forceRefresh, LoginCallback finished)
     {
         bool authenticated = false;
+        bool started = false;
         int requestGeneration = 0;
         {
             std::lock_guard lock(authLock);
@@ -373,9 +379,15 @@ namespace ScoreSaber::Features::Players::Services
                     return;
 
                 authState = Started;
+                started = true;
                 requestGeneration = authGeneration;
-                ChangeLoginStatus(LoginStatus::InProgress, "Signing into ScoreSaber...");
+                SetLoginStatusLocked(LoginStatus::InProgress, "Signing into ScoreSaber...");
             }
+        }
+
+        if (started)
+        {
+            DispatchLoginStatusChanged(LoginStatus::InProgress, "Signing into ScoreSaber...");
         }
 
         if (authenticated)
@@ -435,6 +447,7 @@ namespace ScoreSaber::Features::Players::Services
                 return;
             }
 
+            std::string successText = Core::Presentation::PlayerPresentation::GetLoginSuccessText(localPlayerInfo->playerId);
             {
                 std::lock_guard lock(authLock);
                 if (requestGeneration != authGeneration)
@@ -442,8 +455,9 @@ namespace ScoreSaber::Features::Players::Services
                     return;
                 }
 
-                ChangeLoginStatus(LoginStatus::Success, Core::Presentation::PlayerPresentation::GetLoginSuccessText(localPlayerInfo->playerId));
+                SetLoginStatusLocked(LoginStatus::Success, successText);
             }
+            DispatchLoginStatusChanged(LoginStatus::Success, std::move(successText));
             NotifyAuthenticationFinished(LoginStatus::Success, requestGeneration);
             ScoreSaber::Utils::Async::Main([]() {
                 auto* container = BSML::Helpers::GetDiContainer();
@@ -582,6 +596,7 @@ namespace ScoreSaber::Features::Players::Services
 
     void GameSessionService::MarkSignedOut()
     {
+        std::string statusText = "Sign in to submit scores and track ranks";
         {
             std::lock_guard lock(authLock);
             authGeneration++;
@@ -589,8 +604,9 @@ namespace ScoreSaber::Features::Players::Services
             playerInfo = PlayerInfo();
             authState = Finished;
             finishedCallbacks.clear();
-            ChangeLoginStatus(LoginStatus::Unpaired, "Sign in to submit scores and track ranks");
+            SetLoginStatusLocked(LoginStatus::Unpaired, statusText);
         }
+        DispatchLoginStatusChanged(LoginStatus::Unpaired, std::move(statusText));
     }
 
     void GameSessionService::OnSoftRestart()
