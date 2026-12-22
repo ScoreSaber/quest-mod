@@ -40,6 +40,7 @@ class Hooks
             ::Hooks::AddInstallFunc(::Hooking::InstallOrigHook<Hook_##name_>); \
         }                                                                      \
     };                                                                         \
+    static Auto_Hook_##name_ Auto_Hook_Instance_##name_;
 
 #define MAKE_AUTO_HOOK_MATCH(name_, mPtr, retval, ...) \
     struct Hook_##name_ { \

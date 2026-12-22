@@ -13,6 +13,7 @@ set(ASSET_HEADER_PATH "${CMAKE_CURRENT_SOURCE_DIR}/include/assets.hpp")
 set(ASSET_HEADER_DATA
     "#pragma once
 
+#include <cstddef>
 #include <string_view>
 #include \"beatsaber-hook/shared/utils/typedefs.h\"
 
@@ -25,7 +26,7 @@ struct IncludedAsset {
         array->max_length = end - start - 33;
         *(end - 1)= '\\0';
     }
-    
+
     operator ArrayW<uint8_t>() const {
         init();
         return array;
@@ -34,7 +35,7 @@ struct IncludedAsset {
     operator std::string_view() const {
         return { reinterpret_cast<char*>(array->_values), array->get_Length() };
     }
-    
+
     operator std::span<uint8_t>() const {
         return { array->_values, array->get_Length() };
     }
@@ -55,48 +56,49 @@ struct IncludedAsset {
     const IncludedAsset name { _binary_##name##_start, _binary_##name##_end};
 
 namespace IncludedAssets {
+    struct ResourceEntry {
+        std::string_view key;
+        const IncludedAsset* asset;
+    };
 \n")
+
+set(ASSET_RESOURCE_ENTRIES "")
 
 if(EXISTS ${ASSETS_DIRECTORY})
     file(MAKE_DIRECTORY ${ASSET_BINARIES_DIRECTORY})
     file(MAKE_DIRECTORY ${PREPENDED_ASSETS_DIR})
-    file(GLOB ASSETS LIST_DIRECTORIES false ${ASSETS_DIRECTORY}/*)
+    file(GLOB_RECURSE ASSETS CONFIGURE_DEPENDS LIST_DIRECTORIES false ${ASSETS_DIRECTORY}/*)
 
-    # Iterate through each file in the assets directory. TODO: This could be recursive
     foreach(FILE IN LISTS ASSETS)
-        message("-- Including asset: ${FILE}")
-        get_filename_component(ASSET ${FILE} NAME) # Find the asset's file name
+        file(RELATIVE_PATH REL_ASSET ${ASSETS_DIRECTORY} ${FILE})
+        string(REGEX REPLACE "[^a-zA-Z0-9]" "_" FIXED_ASSET ${REL_ASSET})
 
-        # make a copy of the file with 32 bytes added in the build dir
         add_custom_command(
-            OUTPUT ${PREPENDED_ASSETS_DIR}/${ASSET}
-            COMMAND ${CMAKE_COMMAND} -E echo_append "                                " > ${PREPENDED_ASSETS_DIR}/${ASSET}
-            COMMAND ${CMAKE_COMMAND} -E cat ${ASSETS_DIRECTORY}/${ASSET} >> ${PREPENDED_ASSETS_DIR}/${ASSET}
-            COMMAND ${CMAKE_COMMAND} -E echo_append " " >> ${PREPENDED_ASSETS_DIR}/${ASSET}
-            DEPENDS ${ASSETS_DIRECTORY}/${ASSET}
+            OUTPUT ${PREPENDED_ASSETS_DIR}/${FIXED_ASSET}
+            COMMAND ${CMAKE_COMMAND} -E echo_append "                                " > ${PREPENDED_ASSETS_DIR}/${FIXED_ASSET}
+            COMMAND ${CMAKE_COMMAND} -E cat ${FILE} >> ${PREPENDED_ASSETS_DIR}/${FIXED_ASSET}
+            COMMAND ${CMAKE_COMMAND} -E echo_append " " >> ${PREPENDED_ASSETS_DIR}/${FIXED_ASSET}
+            DEPENDS ${FILE}
         )
 
-        set(OUTPUT_FILE "${ASSET_BINARIES_DIRECTORY}/${ASSET}.o") # Save our asset in the asset binaries directory
+        set(OUTPUT_FILE "${ASSET_BINARIES_DIRECTORY}/${FIXED_ASSET}.o")
 
-        # Use llvm-objcopy to create an object file that stores our binary asset
-        # The resulting file contains 3 symbols: _binary_<file_name>_start, _binary_<file_name>_size and _binary_<file_name>_end
-        # We only use the first two
         add_custom_command(
             OUTPUT ${OUTPUT_FILE}
-            COMMAND ${CMAKE_OBJCOPY} ${ASSET} ${OUTPUT_FILE} --input-target binary --output-target elf64-aarch64 --set-section-flags binary=strings
-            DEPENDS ${PREPENDED_ASSETS_DIR}/${ASSET}
+            COMMAND ${CMAKE_OBJCOPY} ${FIXED_ASSET} ${OUTPUT_FILE} --input-target binary --output-target elf64-aarch64 --set-section-flags binary=strings
+            DEPENDS ${PREPENDED_ASSETS_DIR}/${FIXED_ASSET}
             WORKING_DIRECTORY ${PREPENDED_ASSETS_DIR}
         )
         list(APPEND BINARY_ASSET_FILES ${OUTPUT_FILE})
 
-        # Find the correct objcopy symbol name, this is always the file name with any non-alphanumeric characters replaced with _
-        string(REGEX REPLACE "[^a-zA-Z0-9]" "_" FIXED_ASSET ${ASSET})
-
-        # Add to our assets header
         set(ASSET_HEADER_DATA "${ASSET_HEADER_DATA}\tDECLARE_FILE(${FIXED_ASSET})\n")
+        if(REL_ASSET MATCHES "\\.(png|jpg|jpeg)$")
+            string(REPLACE "/" "." RESOURCE_KEY "${REL_ASSET}")
+            set(ASSET_RESOURCE_ENTRIES "${ASSET_RESOURCE_ENTRIES}\t\t{\"ScoreSaber.Resources.${RESOURCE_KEY}\", &${FIXED_ASSET}},\n")
+        endif()
     endforeach()
 
-    set(ASSET_HEADER_DATA "${ASSET_HEADER_DATA}\n}\n")
+    set(ASSET_HEADER_DATA "${ASSET_HEADER_DATA}\n\tinline std::span<const ResourceEntry> ImageResources() {\n\t\tstatic const ResourceEntry entries[] = {\n${ASSET_RESOURCE_ENTRIES}\t\t};\n\t\treturn entries;\n\t}\n\n\tinline const IncludedAsset* FindImageResource(std::string_view key) {\n\t\tfor (const auto& entry : ImageResources()) {\n\t\t\tif (entry.key == key) return entry.asset;\n\t\t}\n\t\treturn nullptr;\n\t}\n}\n")
 
     # check if at least 1 asset file, otherwise ignore
     list(LENGTH BINARY_ASSET_FILES COUNT)

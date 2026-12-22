@@ -1,0 +1,104 @@
+<bg xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance' xsi:noNamespaceSchemaLocation='https://monkeymanboy.github.io/BSML-Docs/BSMLSchema.xsd'>
+  <macro.ss-palette />
+  <ss-row id='_panelBar' pref-height='15' horizontal-fit='PreferredSize' anchor-pos-x='0.6' anchor-pos-y='0.2' child-align='MiddleCenter' spacing='4'>
+    <stack pref-width='62' pref-height='15' flexible-width='0' flexible-height='0'>
+      <ss-row id='_playerRoot' pref-width='62' pref-height='15' child-align='MiddleLeft' spacing='2.6'>
+        <ss-col pref-width='13' pref-height='15' child-align='MiddleCenter'>
+          <clickable-image id='_avatarImage' ss-skew='true' on-click='ClickedProfile' hover-hint='View profile' ss-outline-color='~avatar-ring' preserve-aspect='true' pref-width='11.2' pref-height='11.2' />
+        </ss-col>
+
+        <ss-col pref-width='46.4' pref-height='15' child-align='MiddleLeft' spacing='1.2'>
+          <ss-row pref-width='46.4' pref-height='4.6' child-align='MiddleLeft' spacing='1'>
+            <image id='_countryImage' ss-skew='true' preserve-aspect='true' pref-width='3.4' pref-height='3.4' />
+            <clickable-text id='_playerName' text='' on-click='ClickedProfile' hover-hint='View profile' font-size='3.8' bold='true' italics='true' highlight-color='~primary' align='CaplineLeft' word-wrapping='false' overflow-mode='Overflow' />
+            <ss-pill>
+              <clickable-text id='_ppText' text='' on-click='ClickedProfile' hover-hint='Performance points' font-size='3.1' bold='true' italics='true' default-color='~primary' highlight-color='~primary-hover' align='Capline' />
+            </ss-pill>
+          </ss-row>
+
+          <ss-row pref-height='6.4' horizontal-fit='PreferredSize' child-align='MiddleLeft' spacing='1.6'>
+            <ss-row id='_globalRankStack' pref-height='6.4' horizontal-fit='PreferredSize' child-align='MiddleLeft'>
+              <clickable-image id='_globalRankCard' ss-shape='rank-card' default-color='~primary' highlight-color='~primary-hover' on-click='ClickedGlobalRank' hover-hint='Global ranking around you' />
+              <ss-row id='_globalRankContent' pref-height='6.4' horizontal-fit='PreferredSize' child-align='MiddleLeft' spacing='1.4' pad-left='2' pad-right='2'>
+                <image src='#GlobalIcon' ss-skew='true' image-color='~muted' preserve-aspect='true' pref-width='2.3' pref-height='2.3' />
+                <ss-col pref-height='5.4' horizontal-fit='PreferredSize' child-align='MiddleLeft' spacing='0.15'>
+                  <ss-row pref-height='3.2' horizontal-fit='PreferredSize' child-align='MiddleLeft' spacing='0.65'>
+                    <text id='_globalRankText' text='' color='~primary' bold='true' italics='true' font-size='2.9' align='CaplineLeft' word-wrapping='false' overflow-mode='Overflow' />
+                    <ss-row id='_globalRankChange' active='false' pref-height='3.2' horizontal-fit='PreferredSize' child-align='MiddleLeft' spacing='0.3'>
+                      <image id='_globalRankChangeIcon' ss-skew='true' preserve-aspect='true' pref-width='1.55' pref-height='1.55' />
+                      <text id='_globalRankChangeText' text='' bold='true' italics='true' font-size='2.55' align='CaplineLeft' word-wrapping='false' overflow-mode='Overflow' />
+                    </ss-row>
+                  </ss-row>
+                  <text text='GLOBAL' color='~muted' italics='true' font-size='1.75' align='Left' word-wrapping='false' overflow-mode='Overflow' />
+                </ss-col>
+              </ss-row>
+            </ss-row>
+
+            <ss-row id='_countryRankStack' pref-height='6.4' horizontal-fit='PreferredSize' child-align='MiddleLeft'>
+              <clickable-image id='_countryRankCard' ss-shape='rank-card' default-color='~primary' highlight-color='~primary-hover' on-click='ClickedCountryRank' hover-hint='Country ranking around you' />
+              <ss-row id='_countryRankContent' pref-height='6.4' horizontal-fit='PreferredSize' child-align='MiddleLeft' spacing='1.4' pad-left='2' pad-right='2'>
+                <image id='_countryRankImage' ss-skew='true' preserve-aspect='true' pref-width='2.6' pref-height='2.6' />
+                <ss-col pref-height='5.4' horizontal-fit='PreferredSize' child-align='MiddleLeft' spacing='0.15'>
+                  <text id='_countryRankText' text='' color='~primary' bold='true' italics='true' font-size='2.9' align='CaplineLeft' word-wrapping='false' overflow-mode='Overflow' />
+                  <text text='COUNTRY' color='~muted' italics='true' font-size='1.75' align='Left' word-wrapping='false' overflow-mode='Overflow' />
+                </ss-col>
+              </ss-row>
+            </ss-row>
+
+            <ss-col id='_devicesRoot' pref-width='9' pref-height='6' child-align='MiddleCenter' spacing='0.3'>
+              <image id='_headsetImage' ss-skew='true' preserve-aspect='true' image-color='~muted' hover-hint='' pref-width='4.8' pref-height='2.4' />
+              <ss-row pref-width='9' pref-height='2.2' child-align='MiddleCenter' spacing='1.4' pad-right='1'>
+                <image id='_leftControllerImage' ss-skew='true' preserve-aspect='true' image-color='~muted' hover-hint='' pref-width='3' pref-height='2.2' />
+                <image id='_rightControllerImage' ss-skew='true' preserve-aspect='true' image-color='~muted' hover-hint='' pref-width='3' pref-height='2.2' />
+              </ss-row>
+            </ss-col>
+          </ss-row>
+        </ss-col>
+      </ss-row>
+
+      <stack id='_placeholder' pref-width='62' pref-height='15' flexible-width='0' flexible-height='0'>
+        <ss-row id='_skeletonRoot' pref-width='62' pref-height='15' child-align='MiddleLeft' spacing='2.6'>
+          <ss-col pref-width='13' pref-height='15' child-align='MiddleCenter'>
+            <image ss-shape='capsule' ss-skew='true' image-color='~skeleton' pref-width='12' pref-height='12' />
+          </ss-col>
+          <ss-col pref-width='46.4' pref-height='15' child-align='MiddleLeft' spacing='1.8'>
+            <image ss-shape='capsule' image-color='~skeleton' pref-width='24' pref-height='3.6' />
+            <ss-row pref-width='46.4' pref-height='6' child-align='MiddleLeft' spacing='1.2'>
+              <image ss-shape='rounded' image-color='~skeleton' pref-width='11.4' pref-height='6' />
+              <image ss-shape='rounded' image-color='~skeleton' pref-width='9.8' pref-height='6' />
+            </ss-row>
+          </ss-col>
+        </ss-row>
+
+        <ss-row id='_signInCard' pref-width='62' pref-height='15' child-align='MiddleLeft' spacing='2.2'>
+          <image src='ScoreSaber.Resources.logo.png' preserve-aspect='true' pref-width='8.5' pref-height='8.5' />
+          <ss-col pref-width='33' pref-height='12' child-align='MiddleLeft' spacing='0.6'>
+            <text id='_signInTitle' text='Sign in to ScoreSaber' color='~foreground' bold='true' font-size='3.2' align='Left' word-wrapping='false' />
+            <text id='_signInSubtitle' text='Submit scores, earn PP and track ranks' color='~muted' font-size='2.2' align='Left' word-wrapping='true' />
+          </ss-col>
+          <ss-button id='_signInActionButton' on-click='ClickedSignIn' text='Sign In' variant='filled' default-color='~primary' highlight-color='~primary-hover' text-color='#090A10' font-size='2.6' pref-width='15' pref-height='5.4' />
+        </ss-row>
+
+        <ss-col id='_messageRoot' pref-width='62' pref-height='15' child-control-width='false' child-align='MiddleCenter'>
+          <text id='_messageText' text='' color='~muted' font-size='3.2' align='Center' word-wrapping='true' size-delta-x='58' />
+        </ss-col>
+      </stack>
+    </stack>
+
+    <ss-col pref-width='19.5' pref-height='15' child-align='MiddleRight' pad-right='4'>
+      <stack pref-width='6.4' pref-height='6.4' flexible-width='0' flexible-height='0'>
+        <clickable-image id='_menuButton' on-click='ClickedMenu' hover-hint='Menu' pref-width='6.4' pref-height='6.4' />
+        <ss-row id='_menuButtonContent' pref-width='6.4' pref-height='6.4' child-align='MiddleCenter'>
+          <image src='ScoreSaber.Resources.icons.menu.png' ss-skew='true' preserve-aspect='true' image-color='#DCE6F2E0' pref-width='2.6' pref-height='2.6' />
+        </ss-row>
+      </stack>
+    </ss-col>
+  </ss-row>
+
+  <ss-row id='_promptRoot' pref-height='5' horizontal-fit='PreferredSize' anchor-pos-x='0.6' anchor-pos-y='11.2' bg='round-rect-panel' bg-color='~overlay' child-align='MiddleCenter' spacing='0.8' pad-left='2' pad-right='2'>
+    <text id='_promptText' text='' font-size='2.9' align='Center' word-wrapping='false' />
+    <ss-col id='_promptLoader' pref-width='4' pref-height='4' child-align='MiddleCenter'>
+      <loading-indicator preserve-aspect='true' pref-width='3.5' pref-height='3.5' />
+    </ss-col>
+  </ss-row>
+</bg>

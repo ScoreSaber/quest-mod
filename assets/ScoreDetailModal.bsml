@@ -1,0 +1,47 @@
+<bg xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance' xsi:noNamespaceSchemaLocation='https://monkeymanboy.github.io/BSML-Docs/BSMLSchema.xsd'>
+  <macro.ss-palette />
+  <modal id='detailModalRoot' click-off-closes='true' size-delta-x='88' size-delta-y='66'>
+    <ss-col id='_modalBody' pref-width='88' pref-height='66' pad='2' spacing='0.9' child-control-width='true' child-align='UpperCenter'>
+      <ss-row pref-width='84' pref-height='7.4' child-align='MiddleLeft' spacing='1.6'>
+        <image id='_avatarImage' ss-skew='true' preserve-aspect='true' pref-width='7' pref-height='7' />
+        <ss-col pref-width='60.8' pref-height='7.4' child-align='MiddleLeft' spacing='0.2'>
+          <ss-row pref-width='60.8' pref-height='4.4' child-align='MiddleLeft' spacing='0.7'>
+            <image id='_flagImage' ss-skew='true' preserve-aspect='true' pref-width='3' pref-height='3' />
+            <image id='_prefixImage' ss-skew='true' preserve-aspect='true' hover-hint='' pref-width='3.2' pref-height='3.2' />
+            <clickable-text id='_nameText' text='' on-click='ShowProfileClicked' hover-hint='View profile' font-size='4' bold='true' italics='true' highlight-color='~primary' align='CaplineLeft' overflow-mode='Ellipsis' word-wrapping='false' ss-pref-width='37' ss-pref-height='5' ss-auto-size='true' ss-font-min='2.8' ss-font-max='4' />
+            <ss-row pref-width='13.6' pref-height='4.4' child-align='MiddleLeft' spacing='0.5' pad-left='1'>
+              <image id='_headsetImage' ss-skew='true' preserve-aspect='true' image-color='~muted' hover-hint='' pref-width='4.4' pref-height='2.2' />
+              <image id='_leftControllerImage' ss-skew='true' preserve-aspect='true' image-color='~muted' hover-hint='' pref-width='3' pref-height='2.2' />
+              <image id='_rightControllerImage' ss-skew='true' preserve-aspect='true' image-color='~muted' hover-hint='' pref-width='3' pref-height='2.2' />
+            </ss-row>
+          </ss-row>
+          <text id='_subtitleText' text='' font-size='2.9' italics='true' color='~muted' align='Left' word-wrapping='false' />
+        </ss-col>
+        <ss-row pref-width='13' pref-height='7.4' child-align='MiddleRight'>
+          <ss-button id='_replayButton' on-click='ReplayClicked' hover-hint='Watch replay' icon='ScoreSaber.Resources.replay.png' icon-size='2.2' text='Replay' pref-width='13' pref-height='5' />
+        </ss-row>
+      </ss-row>
+
+      <ss-separator pref-width='84' />
+
+      <ss-row id='_chipRow' pref-width='84' pref-height='4.8' child-control-width='true' child-align='MiddleCenter' spacing='0.9' />
+
+      <stack id='_statsStack' pref-width='84' pref-height='48'>
+        <ss-col id='_statsContent' pref-width='84' pref-height='48' child-control-width='true' child-align='UpperCenter' spacing='0.8'>
+          <stack id='_hands' pref-width='84' pref-height='20.2' />
+          <stack id='_statChips' pref-width='84' pref-height='4.2' />
+          <ss-row pref-width='84' pref-height='5' child-align='MiddleCenter'>
+            <text-segments id='_chartTabs' select-cell='ChartTabSelected' pref-width='36' pref-height='4.8' flexible-width='0' flexible-height='0' />
+          </ss-row>
+          <stack id='_chart' pref-width='84' pref-height='16.4' />
+        </ss-col>
+        <ss-col id='_statsLoading' pref-width='84' pref-height='14' child-align='MiddleCenter'>
+          <loading-indicator preserve-aspect='true' pref-width='6.5' pref-height='6.5' />
+        </ss-col>
+        <vertical id='_statsMessage' pref-width='84' pref-height='7' child-align='MiddleCenter'>
+          <text id='_statsMessageText' text='' font-size='3.2' color='~muted' align='Center' />
+        </vertical>
+      </stack>
+    </ss-col>
+  </modal>
+</bg>

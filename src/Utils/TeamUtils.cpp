@@ -19,25 +19,41 @@
 namespace TeamUtils
 {
     std::map<std::string, std::vector<TeamMember>> members;
+    bool downloadStarted = false;
+    bool loadComplete = false;
 
     void Download()
     {
+        if (downloadStarted)
+        {
+            return;
+        }
+
+        downloadStarted = true;
         std::string url = "https://raw.githubusercontent.com/ScoreSaber/ScoreSaber-Team/main/team.json";
         WebUtils::GetAsync(url, [](long code, std::string result) {
             if (code == 200)
             {
                 ParseMembers(result);
+                return;
             }
-        }, true);
+            loadComplete = true;
+        });
     }
 
     void ParseMembers(std::string_view doc)
     {
         rapidjson::Document d;
-        d.Parse(doc.data());
+        d.Parse(doc.data(), doc.size());
+        members.clear();
+        if (!d.IsObject())
+        {
+            loadComplete = true;
+            return;
+        }
 
         auto teamMembersitr = d.FindMember("TeamMembers");
-        if (teamMembersitr != d.MemberEnd())
+        if (teamMembersitr != d.MemberEnd() && teamMembersitr->value.IsObject())
         {
             auto& area = teamMembersitr->value;
             for (auto mem = area.MemberBegin(); mem != area.MemberEnd(); mem++)
@@ -50,17 +66,28 @@ namespace TeamUtils
                 members[areaString] = std::vector<TeamMember>();
                 auto theVectorItr = members.find(areaString);
 
+                if (!mem->value.IsArray())
+                    continue;
                 auto array = mem->value.GetArray();
                 for (auto teamMember = array.Begin(); teamMember != array.End(); teamMember++)
                 {
+                    if (!teamMember->IsObject())
+                        continue;
                     theVectorItr->second.emplace_back(*teamMember);
                 }
             }
         }
+        loadComplete = true;
+    }
+
+    bool IsLoaded()
+    {
+        return loadComplete;
     }
 
     std::vector<TeamMember>& get_members(std::string_view type)
     {
+        static std::vector<TeamMember> emptyMembers;
         std::string areaString = std::string(type);
         for (auto& c : areaString)
         {
@@ -68,6 +95,10 @@ namespace TeamUtils
         }
 
         auto theVectorItr = members.find(areaString);
+        if (theVectorItr == members.end())
+        {
+            return emptyMembers;
+        }
         return theVectorItr->second;
     }
 

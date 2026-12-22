@@ -1,0 +1,85 @@
+<bg xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance' xsi:noNamespaceSchemaLocation='https://monkeymanboy.github.io/BSML-Docs/BSMLSchema.xsd'>
+	<macro.ss-palette />
+	<modal id='_modal' size-delta-x='108' size-delta-y='76'>
+		<bg>
+			<tab-selector tab-tag='tabs'/>
+			<horizontal preferred-width='100' preferred-height='60' pad-top='7'>
+				<tab tab-name='Leaderboard' tags='tabs'>
+					<modifier-container child-expand-width='true' horizontal-fit='PreferredSize'>
+						<toggle-setting text='Show Local Player Rank' value='showLocalPlayerRank' apply-on-change='true' />
+						<toggle-setting text='Hide NA Scores' value='hideNAScores' apply-on-change='true' />
+						<toggle-setting text='Country/Region Around You' value='enableCountryLeaderboards' apply-on-change='true' />
+						<dropdown-list-setting preferred-width='30' text="Location Filter" options="locationFilterOptions" value="locationFilterMode" apply-on-change='true'/>
+					</modifier-container>
+				</tab>
+				<tab tab-name='Display' tags='tabs'>
+					<ss-row pref-width='100' child-align='UpperCenter' spacing='4'>
+						<vertical pref-width='46' child-expand-height='false' child-align='UpperCenter' spacing='0'>
+							<text text='Score rows' font-size='3.5' color='~muted' align='Left' />
+							<toggle-setting text='Flags' value='showFlags' apply-on-change='true' preferred-height='5.4' />
+							<toggle-setting text='Avatars' value='showAvatars' apply-on-change='true' preferred-height='5.4' />
+							<toggle-setting text='Devices' value='showDevices' apply-on-change='true' preferred-height='5.4' />
+							<toggle-setting text='Score' value='showScore' apply-on-change='true' preferred-height='5.4' />
+							<toggle-setting text='Accuracy' value='showAccuracy' apply-on-change='true' preferred-height='5.4' />
+							<toggle-setting text='PP' value='showPP' apply-on-change='true' preferred-height='5.4' />
+							<toggle-setting text='Combo' value='showCombo' apply-on-change='true' preferred-height='5.4' />
+							<toggle-setting text='Modifiers' value='showModifiers' apply-on-change='true' preferred-height='5.4' />
+							<toggle-setting text='Score age' value='showScoreAge' apply-on-change='true' preferred-height='5.4' />
+						</vertical>
+						<vertical pref-width='46' child-expand-height='false' child-align='UpperCenter' spacing='0'>
+							<text text='Header' font-size='3.5' color='~muted' align='Left' />
+							<toggle-setting text='Ranked status' value='showStatusChip' apply-on-change='true' preferred-height='5.4' />
+							<toggle-setting text='Ranks' value='showProfileRanks' apply-on-change='true' preferred-height='5.4' />
+							<toggle-setting text='Your devices' value='showProfileDevices' apply-on-change='true' preferred-height='5.4' />
+							<vertical pref-width='46' pref-height='2' />
+							<ss-col pref-width='46' child-align='UpperLeft' spacing='1.2'>
+								<text text='Your score row' font-size='3.5' color='~muted' align='Left' />
+								<text-segments id='_personalBestModeSegments' select-cell='PersonalBestModeSelected' pref-width='46' pref-height='5' flexible-width='0' flexible-height='0' />
+								<text id='_personalBestModeDescription' text='' font-size='2.6' color='~muted' align='Left' word-wrapping='true' ss-pref-width='46' />
+							</ss-col>
+						</vertical>
+					</ss-row>
+				</tab>
+				<tab tab-name='Live' tags='tabs'>
+					<modifier-container child-expand-width='true' horizontal-fit='PreferredSize'>
+						<toggle-setting text='Public Live Presence' value='publicLivePresenceEnabled' apply-on-change='true' hover-hint='Publish your public live presence.' />
+						<toggle-setting text='Spectator Chat Overlay' value='liveChatOverlayEnabled' apply-on-change='true' hover-hint='Show spectator chat after messages arrive.' />
+						<toggle-setting text='Always Show Chat' value='liveChatOverlayAlwaysShow' apply-on-change='true' hover-hint='Keep the chat overlay visible even before any messages arrive.' />
+						<toggle-setting text='Spectator Chat In Gameplay' value='liveChatOverlayGameplayEnabled' apply-on-change='true' hover-hint='Show spectator chat while playing after messages arrive.' />
+						<toggle-setting text='Share HSV Profile' value='shareHsvProfiles' apply-on-change='true' hover-hint='Include your selected HitScoreVisualizer profile when streaming live replays.' />
+						<slider-setting preferred-width='70' size-delta-x='70' show-buttons='true' increment='0.05' min='0.85' max='1.75' text='Chat Window Scale' value='liveChatOverlayScale' apply-on-change='true' hover-hint='Resize the floating spectator chat window.' />
+						<slider-setting preferred-width='70' size-delta-x='70' show-buttons='true' increment='0.05' min='0.9' max='1.8' text='Chat Text Scale' value='liveChatOverlayTextScale' apply-on-change='true' hover-hint='Resize the floating spectator chat text.' />
+					</modifier-container>
+				</tab>
+				<tab tab-name='Account' tags='tabs'>
+					<ss-col pref-width='96' pref-height='44' child-align='MiddleCenter' spacing='3'>
+						<ss-card id='_accountSignedInCard' pref-width='86' pad='3' spacing='2' child-align='MiddleCenter'>
+							<text id='_accountPlayerName' text='Signed in' font-size='4.0' bold='true' color='~foreground' align='Center' />
+							<text id='_accountPlayerMeta' text='' font-size='2.6' color='~muted' align='Center' />
+							<ss-row pref-width='76' pref-height='6' child-align='MiddleCenter' spacing='2'>
+								<ss-button id='_signOutButton' on-click='ClickedSignOut' text='Sign Out' font-size='2.8' pref-width='24' pref-height='5.5' />
+								<ss-button id='_cancelSignOutButton' on-click='ClickedCancelSignOut' text='Cancel' font-size='2.8' pref-width='18' pref-height='5.5' />
+							</ss-row>
+						</ss-card>
+						<ss-card id='_accountSignedOutCard' pref-width='86' pad='3' spacing='2' child-align='MiddleCenter'>
+							<text text='Not signed in to ScoreSaber' font-size='3.8' bold='true' color='~foreground' align='Center' />
+							<text text='Pair this headset with your ScoreSaber account to submit scores and track ranks.' font-size='2.6' color='~muted' align='Center' word-wrapping='true' />
+							<ss-button on-click='ClickedSignIn' text='Sign In' variant='filled' default-color='~primary' highlight-color='~primary-hover' text-color='#090A10' font-size='2.8' pref-width='24' pref-height='5.5' />
+						</ss-card>
+					</ss-col>
+				</tab>
+				<tab tab-name='Replays' tags='tabs'>
+					<modifier-container child-expand-width='true' horizontal-fit='PreferredSize'>
+						<toggle-setting text='Save Local Replays' value='saveLocalReplays' apply-on-change='true' />
+						<toggle-setting text='Override handedness' value='replayOverrideHandedness' apply-on-change='true' hover-hint='This might break replays with modded requirements!'/>
+						<toggle-setting text='Use Recorded Player Settings' value='useRecordedPlayerSettings' apply-on-change='true' hover-hint='Use recorded colors, jump distance, environment, lights, and arc preferences when available.' />
+						<toggle-setting text='Share HSV Profile' value='shareHsvProfiles' apply-on-change='true' hover-hint='Include your selected HitScoreVisualizer profile in replay files and live streams.' />
+					</modifier-container>
+				</tab>
+			</horizontal>
+			<ss-row anchor-min-x='0.5' anchor-max-x='0.5' anchor-min-y='0' anchor-max-y='0' anchor-pos-y='5' size-delta-x='100' size-delta-y='6' child-align='MiddleRight'>
+				<ss-button on-click='Close' text='Done' font-size='2.9' pref-width='14' pref-height='5' />
+			</ss-row>
+		</bg>
+	</modal>
+</bg>

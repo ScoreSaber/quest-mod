@@ -1,0 +1,278 @@
+name: Build and release
+
+env:
+   module_id: scoresaber
+   qmodName: ScoreSaber
+   CCACHE_BASEDIR: ${{ github.workspace }}
+   CCACHE_COMPILERCHECK: content
+   CCACHE_DIR: /home/runner/.cache/ccache
+   CCACHE_MAXSIZE: 2G
+   CCACHE_NOHASHDIR: "true"
+   SCORESABER_COMPILER_CACHE: ccache
+
+on:
+   workflow_dispatch:
+      inputs:
+         version:
+            description: "Release version, without the v prefix (base version when nightly is enabled)"
+            required: true
+            default: "3.5.5"
+         nightly:
+            description: "Build as a nightly prerelease (appends -nightly.<date>.<sha> and forces prerelease)"
+            required: true
+            type: boolean
+            default: true
+         release:
+            description: "Register and publish a GitHub release"
+            required: true
+            type: boolean
+            default: true
+         prerelease:
+            description: "Mark the GitHub release as a prerelease (always true for nightly)"
+            required: true
+            type: boolean
+            default: true
+         make_latest:
+            description: "Mark this as the latest release (always false for nightly)"
+            required: true
+            type: boolean
+            default: false
+         release_body:
+            description: "Release notes"
+            required: true
+            default: "Official ScoreSaber Quest nightly build."
+
+permissions:
+   contents: write
+   id-token: write
+
+concurrency:
+   group: quest-release-${{ github.ref }}
+   cancel-in-progress: false
+
+jobs:
+   build-release:
+      name: Build and release
+      runs-on: ubuntu-latest
+
+      steps:
+         - name: Guard branch
+           if: github.ref != 'refs/heads/main'
+           run: |
+              echo "This workflow is only intended to run from main."
+              echo "Selected ref: $GITHUB_REF"
+              exit 1
+
+         - uses: actions/checkout@v4
+           name: Checkout
+           with:
+              submodules: true
+              lfs: true
+
+         - uses: seanmiddleditch/gha-setup-ninja@v3
+
+         - name: Create ndkpath.txt
+           run: |
+              echo "$ANDROID_NDK_LATEST_HOME" > "${GITHUB_WORKSPACE}/ndkpath.txt"
+              cat "${GITHUB_WORKSPACE}/ndkpath.txt"
+
+         - name: Install compiler cache
+           run: |
+              if ! command -v ccache >/dev/null 2>&1; then
+                 sudo apt-get update
+                 sudo apt-get install -y ccache
+              fi
+              ccache --version
+
+         - name: Compiler Cache
+           uses: actions/cache@v4
+           with:
+              path: ${{ env.CCACHE_DIR }}
+              key: ${{ runner.os }}-compiler-cache-${{ github.ref_name }}-${{ hashFiles('qpm.json', 'CMakeLists.txt', 'assets_include.cmake', 'extern.cmake', 'qpm_defines.cmake', 'ndkpath.txt') }}
+              restore-keys: |
+                 ${{ runner.os }}-compiler-cache-${{ github.ref_name }}-
+
+         - name: Configure compiler cache
+           run: |
+              mkdir -p "$CCACHE_DIR"
+              ccache --set-config=max_size="$CCACHE_MAXSIZE"
+              ccache --zero-stats
+
+         - name: QPM Dependencies Cache
+           id: cache-qpm-deps
+           uses: actions/cache@v4
+           env:
+              cache-name: cache-qpm-deps
+           with:
+              path: /home/runner/.local/share/QPM-RS/cache
+              key: ${{ runner.os }}-build-${{ env.cache-name }}-${{ hashFiles('qpm.json') }}
+              restore-keys: |
+                 ${{ runner.os }}-build-${{ env.cache-name }}-
+                 ${{ runner.os }}-build-
+                 ${{ runner.os }}-
+
+         - name: QPM Rust Action
+           uses: Fernthedev/qpm-action@v1
+           with:
+              workflow_token: ${{ secrets.GITHUB_TOKEN }}
+              restore: true
+              cache: true
+
+         - name: List post-restore deps
+           run: |
+              echo includes:
+              ls -la "${GITHUB_WORKSPACE}/extern/includes"
+              echo libs:
+              ls -la "${GITHUB_WORKSPACE}/extern/libs"
+              echo cache:
+              ls -la "$HOME/.local/share/QPM-RS/cache"
+              echo qpm-cache:
+              qpm cache list
+
+         - name: Set release version
+           id: release-config
+           run: |
+              version="${{ inputs.version }}"
+              nightly="${{ inputs.nightly }}"
+              prerelease="${{ inputs.prerelease }}"
+              make_latest="${{ inputs.make_latest }}"
+
+              if [ "$nightly" = "true" ]; then
+                 if [[ "$version" != *-* ]]; then
+                    short_sha="${GITHUB_SHA:0:7}"
+                    candidate="${version}-nightly.$(date -u +%Y%m%d).${short_sha}"
+                    if [ "${#candidate}" -gt 32 ]; then
+                       candidate="${version}-nightly.$(date -u +%y%m%d).${short_sha}"
+                    fi
+                    version="$candidate"
+                 fi
+                 prerelease="true"
+                 make_latest="false"
+                 release_name="ScoreSaber Quest ${version} (Nightly)"
+              else
+                 release_name="ScoreSaber Quest ${version}"
+              fi
+
+              if [ "${#version}" -gt 32 ]; then
+                 echo "Resolved version exceeds 32-character upload build limit: $version" >&2
+                 exit 1
+              fi
+
+              qpm package edit --version "$version"
+              echo "Resolved Version: $version"
+              echo "Release Name: $release_name"
+              echo "Prerelease: $prerelease"
+              echo "Make Latest: $make_latest"
+              echo "version=$version" >> "$GITHUB_OUTPUT"
+              echo "release_name=$release_name" >> "$GITHUB_OUTPUT"
+              echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+              echo "make_latest=$make_latest" >> "$GITHUB_OUTPUT"
+
+         - name: Read build metadata
+           id: build-metadata
+           run: |
+              plugin_version=$(jq -r '.info.version' qpm.json)
+              package_version=$(jq -r '.packageVersion' mod.template.json)
+              game_version="${package_version%%_*}"
+              upload_version_hash=$(printf "Quest%s%s" "$plugin_version" "$game_version" | md5sum | awk '{print $1}')
+              supported_versions=$(jq -cn \
+                 --arg gameVersion "$game_version" \
+                 --arg uploadVersionHash "$upload_version_hash" \
+                 '[{ gameVersion: $gameVersion, uploadVersionHash: $uploadVersionHash, platform: "quest" }]')
+
+              echo "Plugin Version: $plugin_version"
+              echo "Game Version: $game_version"
+              echo "Package Version: $package_version"
+              echo "Supported Versions: $supported_versions"
+              echo "plugin_version=$plugin_version" >> "$GITHUB_OUTPUT"
+              echo "game_version=$game_version" >> "$GITHUB_OUTPUT"
+              echo "package_version=$package_version" >> "$GITHUB_OUTPUT"
+              echo "upload_version_hash=$upload_version_hash" >> "$GITHUB_OUTPUT"
+              echo "supported_versions=$supported_versions" >> "$GITHUB_OUTPUT"
+
+         - name: Register official build
+           if: inputs.release
+           id: official-build
+           shell: pwsh
+           run: |
+              $audience = [Uri]::EscapeDataString("scoresaber-upload-build-registration")
+              $oidcResponse = Invoke-RestMethod `
+                -Uri "$env:ACTIONS_ID_TOKEN_REQUEST_URL&audience=$audience" `
+                -Headers @{ Authorization = "Bearer $env:ACTIONS_ID_TOKEN_REQUEST_TOKEN" }
+
+              $supportedVersions = '${{ steps.build-metadata.outputs.supported_versions }}' | ConvertFrom-Json -NoEnumerate
+              $buildId = "scoresaber-quest-${{ steps.build-metadata.outputs.game_version }}-${{ github.run_id }}-${{ github.run_attempt }}"
+              $body = @{
+                buildId = $buildId
+                pluginVersion = "${{ steps.build-metadata.outputs.plugin_version }}"
+                gameVersion = "${{ steps.build-metadata.outputs.game_version }}"
+                uploadVersionHash = "${{ steps.build-metadata.outputs.upload_version_hash }}"
+                platform = "quest"
+                supportedVersions = $supportedVersions
+                protocolVersion = 2
+                commitSha = "${{ github.sha }}"
+                sourceRepository = "${{ github.repository }}"
+                sourceRef = "${{ github.ref }}"
+                sourceWorkflowRef = "${{ github.workflow_ref }}"
+              } | ConvertTo-Json -Depth 8
+
+              $response = Invoke-RestMethod `
+                -Uri "https://scoresaber.com/api/v2/game/official-builds" `
+                -Method Post `
+                -ContentType "application/json" `
+                -Headers @{ Authorization = "Bearer $($oidcResponse.value)" } `
+                -Body $body
+
+              Write-Output "::add-mask::$($response.credential)"
+              "build_id=$($response.build.buildId)" >> $env:GITHUB_OUTPUT
+              "credential=$($response.credential)" >> $env:GITHUB_OUTPUT
+
+         - name: Build
+           env:
+              ScoreSaberOfficialBuildId: ${{ steps.official-build.outputs.build_id }}
+              ScoreSaberOfficialBuildCredential: ${{ steps.official-build.outputs.credential }}
+           run: |
+              cd "${GITHUB_WORKSPACE}"
+              pwsh -Command ./scripts/build.ps1
+              qpm qmod manifest
+              ccache --show-stats
+
+         - name: Create qmod
+           run: |
+              pwsh -Command ./scripts/createqmod.ps1 "${{ env.qmodName }}"
+
+         - name: Get library name
+           id: libname
+           run: |
+              cd ./build/
+              pattern="lib${module_id}*.so"
+              files=( $pattern )
+              echo "NAME=${files[0]}" >> "$GITHUB_OUTPUT"
+
+         - name: Upload qmod artifact
+           uses: actions/upload-artifact@v4
+           with:
+              name: ${{ env.qmodName }}.qmod
+              path: ./${{ env.qmodName }}.qmod
+              if-no-files-found: error
+
+         - name: Upload binary artifact
+           uses: actions/upload-artifact@v4
+           with:
+              name: ${{ steps.libname.outputs.NAME }}
+              path: ./build/${{ steps.libname.outputs.NAME }}
+              if-no-files-found: error
+
+         - name: Release
+           if: inputs.release
+           uses: softprops/action-gh-release@v2
+           with:
+              tag_name: v${{ steps.release-config.outputs.version }}
+              target_commitish: ${{ github.sha }}
+              name: ${{ steps.release-config.outputs.release_name }}
+              body: ${{ inputs.release_body }}
+              prerelease: ${{ steps.release-config.outputs.prerelease == 'true' }}
+              make_latest: ${{ steps.release-config.outputs.make_latest == 'true' }}
+              files: |
+                 ./${{ env.qmodName }}.qmod
+                 ./build/${{ steps.libname.outputs.NAME }}

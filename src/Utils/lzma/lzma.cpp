@@ -7,6 +7,7 @@ namespace LZMA
     int input_index;
     
     std::vector<char> *output_data;
+    size_t max_output_size = 0;
 
     std::mutex lock; // lazy threadsafety
     
@@ -21,8 +22,13 @@ namespace LZMA
 
     size_t Write(const ISeqOutStream *pp, const void *data, size_t size)
     {
-        for(size_t i = 0; i < size; ++i)
-            output_data->push_back(reinterpret_cast<const char*>(data)[i]);
+        if (max_output_size != 0 && (output_data->size() > max_output_size || size > max_output_size - output_data->size()))
+        {
+            return 0;
+        }
+
+        const char* bytes = reinterpret_cast<const char*>(data);
+        output_data->insert(output_data->end(), bytes, bytes + size);
         return size;
     }
 
@@ -32,20 +38,25 @@ namespace LZMA
         stream.Read = Read;
     }
 
-    void initialize_output(std::vector<char> &out, ISeqOutStream &stream) {
+    void initialize_output(std::vector<char> &out, ISeqOutStream &stream, size_t maxOutputSize) {
         output_data = &out;
+        max_output_size = maxOutputSize;
         stream.Write = Write;
     }
 
-    bool lzmaDecompress(const std::vector<char> &in, std::vector<char> &out) {
+    bool lzmaDecompress(const std::vector<char> &in, std::vector<char> &out, size_t maxOutputSize) {
         std::lock_guard<std::mutex> guard(lock);
 
         ISeqInStream instream;
         ISeqOutStream outstream;
         initialize_input(in, instream);
-        initialize_output(out, outstream);
+        initialize_output(out, outstream, maxOutputSize);
 
         return Decode(&outstream, &instream) == SZ_OK;
+    }
+
+    bool lzmaDecompress(const std::vector<char> &in, std::vector<char> &out) {
+        return lzmaDecompress(in, out, 0);
     }
 
     bool lzmaCompress(const std::vector<char> &in, std::vector<char> &out) {
@@ -54,7 +65,7 @@ namespace LZMA
         ISeqInStream instream;
         ISeqOutStream outstream;
         initialize_input(in, instream);
-        initialize_output(out, outstream);
+        initialize_output(out, outstream, 0);
 
         return Encode(&outstream, &instream, in.size()) == SZ_OK;
     }

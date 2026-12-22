@@ -1,0 +1,45 @@
+<ss-col pref-width='122' pref-height='78' spacing='0.8' child-align='UpperCenter' horizontal-fit='PreferredSize' vertical-fit='PreferredSize'>
+  <macro.ss-palette />
+  <ss-row pref-width='120' pref-height='7' child-align='MiddleCenter' spacing='1.4'>
+    <image id='_avatarImage' ss-skew='true' active='false' preserve-aspect='true' pref-width='6.4' pref-height='6.4' ss-outline-color='~avatar-ring' />
+    <image id='_flagImage' ss-skew='true' active='false' preserve-aspect='true' pref-width='3.2' pref-height='3.2' />
+    <image id='_prefixImage' ss-skew='true' active='false' preserve-aspect='true' hover-hint='' pref-width='3.6' pref-height='3.6' />
+    <text id='_nameText' text='Player profile' font-size='4.8' bold='true' italics='true' color='~foreground' align='CaplineLeft' word-wrapping='false' overflow-mode='Ellipsis' hover-hint='View profile' />
+    <ss-pill id='_ppPill' active='false'>
+      <text id='_ppText' text='' font-size='2.95' bold='true' italics='true' color='~primary' align='Capline' word-wrapping='false' />
+    </ss-pill>
+    <text id='_rankSummaryText' active='false' text='' font-size='2.8' italics='true' color='~muted' align='CaplineLeft' word-wrapping='false' />
+    <ss-button on-click='OpenRankings' hover-hint='Global rankings' icon='#GlobalIcon' text='Rankings' pref-width='15.6' pref-height='4.6' />
+  </ss-row>
+
+  <macro.ss-filter-bar segments-width='64' searchable='true' search-hint='Search scores' />
+
+  <ss-row pref-width='120' pref-height='2.5' child-align='MiddleCenter'>
+    <text id='_noticeText' text='' font-size='2.7' color='~foreground' align='Capline' />
+  </ss-row>
+
+  <macro.ss-paged-list id='_playsList' visible-cells='6' cell-size='8.8' />
+
+  <modal-keyboard id='_searchKeyboard' show-event='open-scores-search-keyboard' click-off-closes='true' value='searchQuery' on-enter='SearchEntered' clear-on-open='false' />
+
+  <modal id='_downloadModal' click-off-closes='true' size-delta-x='76' size-delta-y='36'>
+    <ss-col pref-width='76' pref-height='36' pad='3' spacing='1.4' child-align='UpperLeft'>
+      <ss-row pref-width='70' pref-height='15' child-align='MiddleLeft' spacing='2'>
+        <image id='_downloadCoverImage' ss-skew='true' preserve-aspect='true' pref-width='12.5' pref-height='12.5' ss-shape='round-edge' />
+        <ss-col pref-width='55.5' pref-height='15' child-control-width='false' child-align='MiddleLeft' spacing='0.6'>
+          <text id='_downloadTitleText' text='' font-size='3.8' bold='true' color='~foreground' align='Left' word-wrapping='true' size-delta-x='55.5' />
+          <text id='_downloadSubtitleText' text='' font-size='2.85' color='~muted' align='Left' word-wrapping='true' size-delta-x='55.5' />
+          <text id='_downloadPromptText' text='' font-size='2.8' color='~foreground' align='Left' word-wrapping='true' size-delta-x='55.5' />
+        </ss-col>
+      </ss-row>
+      <ss-row pref-width='70' pref-height='4' child-align='MiddleLeft' spacing='1.2'>
+        <loading-indicator id='_downloadSpinner' active='false' preserve-aspect='true' pref-width='3.4' pref-height='3.4' />
+        <text id='_downloadStatusText' text='' font-size='2.75' color='~muted' align='CaplineLeft' word-wrapping='false' overflow-mode='Ellipsis' />
+      </ss-row>
+      <ss-row pref-width='70' pref-height='5.4' child-align='MiddleRight' spacing='1.4'>
+        <ss-button on-click='CancelDownloadClicked' text='Cancel' pref-width='15' pref-height='5' />
+        <ss-button id='_confirmDownloadButton' on-click='ConfirmDownload' text='Download' variant='filled' text-color='#090A10' pref-width='18' pref-height='5' />
+      </ss-row>
+    </ss-col>
+  </modal>
+</ss-col>

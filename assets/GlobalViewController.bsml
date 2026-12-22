@@ -1,0 +1,32 @@
+<ss-col pref-width='122' pref-height='78' spacing='0.8' child-align='UpperCenter' horizontal-fit='PreferredSize' vertical-fit='PreferredSize'>
+  <macro.ss-palette />
+  <ss-row pref-width='120' pref-height='6.2' child-align='MiddleCenter' spacing='1.4'>
+    <image src='ScoreSaber.Resources.logo.png' ss-skew='true' preserve-aspect='true' pref-width='5.5' pref-height='5.5' />
+    <text text='Rankings' font-size='5.6' bold='true' italics='true' color='~foreground' align='CaplineLeft' />
+    <ss-realm-switcher id='_realmSwitcher' />
+    <ss-button on-click='ShowFaq' hover-hint='What is PP?' text='?' font-size='3' pref-width='5' pref-height='5' />
+  </ss-row>
+
+  <macro.ss-filter-bar segments-width='74' searchable='true' search-hint='Search players' />
+
+  <stack id='_columnHeader' pref-width='120' pref-height='3' />
+
+  <macro.ss-paged-list id='_rankingsList' visible-cells='8' cell-size='6.6' />
+
+  <modal-keyboard id='_searchKeyboard' show-event='open-search-keyboard' click-off-closes='true' value='searchQuery' on-enter='SearchEntered' clear-on-open='false' />
+
+  <modal id='_faqModal' click-off-closes='true' size-delta-x='82' size-delta-y='62'>
+    <ss-col pref-width='82' pref-height='62' pad='3' spacing='1.2' child-align='UpperLeft'>
+      <ss-col pref-width='76' pref-height='48' child-control-width='false' child-align='UpperLeft' spacing='1.2'>
+        <text text='What is &lt;color=#6772E5&gt;PP&lt;/color&gt;?' font-size='4.2' bold='true' align='Left' size-delta-x='76' />
+        <text text='Performance Points (&lt;color=#6772E5&gt;PP&lt;/color&gt;) are earned by playing ranked maps. Harder maps and higher scores earn more &lt;color=#6772E5&gt;PP&lt;/color&gt;, and your total decides your rank on the ScoreSaber rankings.' font-size='3' color='~foreground' word-wrapping='true' size-delta-x='76' />
+        <text text='How does ranking work?' font-size='4.2' bold='true' align='Left' size-delta-x='76' />
+        <text text='Ranked maps pass a review that checks they are objectively fair. The Ranking Team votes against the Ranking Criteria, the rules a map must follow to be ranked. The Quality Assurance Team can speed up or slow down maps in the queue based on quality, but can&apos;t block a map that meets the criteria.' font-size='3' color='~foreground' word-wrapping='true' size-delta-x='76' />
+      </ss-col>
+      <ss-row pref-width='76' pref-height='6' child-align='MiddleRight' spacing='1.4'>
+        <ss-button on-click='MoreInfoClicked' hover-hint='Opens in your browser' icon='ScoreSaber.Resources.icons.external-link.png' text='More info' pref-width='18' pref-height='5' />
+        <ss-button on-click='DismissFaq' text='Close' pref-width='14' pref-height='5' />
+      </ss-row>
+    </ss-col>
+  </modal>
+</ss-col>
