@@ -35,6 +35,8 @@ namespace ScoreSaber::Features::Live::Compete::Services
             _audioTimeSyncController->___stateChangedEvent -= _stateChangedDelegate;
         }
         RestoreScoreController();
+
+        _stateChangedDelegate->clear();
     }
 
     void CompeteFpsStabilityStartGate::Tick()

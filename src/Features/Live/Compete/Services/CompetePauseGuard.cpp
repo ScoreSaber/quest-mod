@@ -23,6 +23,8 @@ namespace ScoreSaber::Features::Live::Compete::Services
         {
             _pauseController->___canPauseEvent -= _canPauseDelegate;
         }
+
+        _canPauseDelegate->clear();
     }
 
     void CompetePauseGuard::CanPause(System::Action_1<bool>* canPause)

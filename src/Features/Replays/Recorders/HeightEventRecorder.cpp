@@ -40,6 +40,8 @@ namespace ScoreSaber::ReplaySystem::Recorders
         if(_playerHeightDetector && playerHeightDidChangeDelegate) {
             _playerHeightDetector->___playerHeightDidChangeEvent -= playerHeightDidChangeDelegate;
         }
+
+        playerHeightDidChangeDelegate->clear();
     }
 
     void HeightEventRecorder::PlayerHeightDetector_playerHeightDidChangeEvent(float newHeight)
