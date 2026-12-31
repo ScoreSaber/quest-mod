@@ -57,6 +57,10 @@ namespace ScoreSaber::ReplaySystem::Recorders
         }
         if(_beatmapObjectManager)
             _beatmapObjectManager->___noteWasCutEvent -= handleNoteWasCutDelegate;
+
+        scoringForNoteStartedDelegate->clear();
+        scoringForNoteFinishedDelegate->clear();
+        handleNoteWasCutDelegate->clear();
     }
 
     void NoteEventRecorder::ScoreController_scoringForNoteStartedEvent(ScoringElement* element)

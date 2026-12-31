@@ -233,6 +233,9 @@ namespace ScoreSaber::ReplaySystem::UI
             if (_didResumeDelegate) _gamePause->remove_didResumeEvent(_didResumeDelegate.ptr());
             if (_didPauseDelegate) _gamePause->remove_didPauseEvent(_didPauseDelegate.ptr());
         }
+
+        _didPauseDelegate.clear();
+        _didResumeDelegate.clear();
     }
 
     void ImberUIPositionController::ApplyMenuControllerState(bool panelVisible)

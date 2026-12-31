@@ -36,6 +36,8 @@ namespace ScoreSaber::ReplaySystem::Recorders
         if(_gameEnergyCounter && gameEnergyDidChangeDelegate) {
             _gameEnergyCounter->___gameEnergyDidChangeEvent -= gameEnergyDidChangeDelegate;
         }
+
+        gameEnergyDidChangeDelegate->clear();
     }
 
     void EnergyEventRecorder::GameEnergyCounter_gameEnergyDidChangeEvent(float energy)

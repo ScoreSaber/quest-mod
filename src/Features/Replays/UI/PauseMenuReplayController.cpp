@@ -1,4 +1,3 @@
-#include "Utils/SafePtr.hpp"
 #include "Features/Replays/UI/PauseMenuReplayController.hpp"
 
 #include "Core/Gameplay/ScoreSaberGameplayModifiers.hpp"
@@ -273,6 +272,13 @@ namespace ScoreSaber::ReplaySystem::UI
             UnityEngine::Object::Destroy(_modalScreen->get_gameObject());
             _modalScreen = nullptr;
         }
+
+        _didPauseDelegate->clear();
+        _didResumeDelegate->clear();
+        _continueDelegate->clear();
+        _restartDelegate->clear();
+        _menuDelegate->clear();
+        _blockerClickedDelegate->clear();
     }
 
     bool PauseMenuReplayController::CanWatchCurrentReplay() const
@@ -359,11 +365,10 @@ namespace ScoreSaber::ReplaySystem::UI
         }
 
         watchButton->set_onClick(UnityEngine::UI::Button::ButtonClickedEvent::New_ctor());
-        SafePtr<PauseMenuReplayController> self(this);
         watchButton->get_onClick()->AddListener(
             custom_types::MakeDelegate<UnityEngine::Events::UnityAction*>(
-                std::function<void()>([self]() {
-                    if (self) self->OnWatchButtonClicked();
+                std::function<void()>([this]() {
+                    OnWatchButtonClicked();
                 })));
         _watchButtonHasNativeClickSound = watchButton->GetComponent<GlobalNamespace::SignalOnUIButtonClick*>() != nullptr;
 
@@ -376,8 +381,8 @@ namespace ScoreSaber::ReplaySystem::UI
         _watchButtonRect = watchTransform ? i2c::try_cast<UnityEngine::RectTransform*>(watchTransform.ptr()) : nullptr;
 
         auto* hook = rowObject->AddComponent<PauseMenuLayoutSyncHook*>();
-        hook->OnSynced = [self]() {
-            if (self) self->SyncWatchButtonLayout();
+        hook->OnSynced = [this]() {
+            SyncWatchButtonLayout();
         };
 
         SyncWatchButtonLayout();

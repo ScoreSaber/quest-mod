@@ -49,6 +49,8 @@ namespace ScoreSaber::ReplaySystem::Recorders
         if (_playerHeadAndObstacleInteraction && headDidEnterObstacleDelegate) {
             _playerHeadAndObstacleInteraction->___headDidEnterObstacleEvent -= headDidEnterObstacleDelegate;
         }
+
+        headDidEnterObstacleDelegate->clear();
     }
 
     void WallEventRecorder::HeadDidEnterObstacleEvent(UnityW<ObstacleController> obstacleController)

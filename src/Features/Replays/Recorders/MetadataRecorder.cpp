@@ -53,6 +53,8 @@ namespace ScoreSaber::ReplaySystem::Recorders
     {
         if(_gameEnergyCounter)
             _gameEnergyCounter->___gameEnergyDidReach0Event -= gameEnergyDidReach0Delegate;
+
+        gameEnergyDidReach0Delegate->clear();
     }
 
     void MetadataRecorder::GameEnergyCounter_gameEnergyDidReach0Event()

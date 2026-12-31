@@ -51,6 +51,9 @@ namespace ScoreSaber::ReplaySystem::Recorders
                 _gamePause->___didResumeEvent -= didResumeDelegate;
             }
         }
+
+        didPauseDelegate->clear();
+        didResumeDelegate->clear();
     }
 
     void PauseEventRecorder::GamePause_didPauseEvent()

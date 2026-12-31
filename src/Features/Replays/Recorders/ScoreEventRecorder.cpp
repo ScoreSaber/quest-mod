@@ -48,6 +48,10 @@ namespace ScoreSaber::ReplaySystem::Recorders
             _scoreController->___scoreDidChangeEvent -= scoreDidChangeDelegate;
             _scoreController->___multiplierDidChangeEvent -= multiplierDidChangeDelegate;
         }
+
+        comboDidChangeDelegate->clear();
+        scoreDidChangeDelegate->clear();
+        multiplierDidChangeDelegate->clear();
     }
 
     void ScoreEventRecorder::ComboController_comboDidChangeEvent(int combo)
