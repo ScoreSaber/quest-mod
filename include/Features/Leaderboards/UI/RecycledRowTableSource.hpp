@@ -38,7 +38,7 @@ DECLARE_CLASS_CODEGEN(ScoreSaber::Features::Leaderboards::UI, RecycledRowCell, H
     DECLARE_INSTANCE_FIELD(UnityEngine::MonoBehaviour*, Row);
     DECLARE_INSTANCE_FIELD(UnityEngine::RectTransform*, Content);
     DECLARE_OVERRIDE_METHOD_MATCH(void, WasPreparedForReuse, &HMUI::TableCell::WasPreparedForReuse);
-    DECLARE_CTOR(ctor);
+    DECLARE_DEFAULT_CTOR();
 
   public:
     std::function<void()> OnClear;
