@@ -61,11 +61,6 @@ namespace ScoreSaber::Features::Leaderboards::UI
         }
     }
 
-    void RecycledRowCell::ctor()
-    {
-        INVOKE_CTOR();
-    }
-
     void RecycledRowCell::WasPreparedForReuse()
     {
         if (OnClear)
